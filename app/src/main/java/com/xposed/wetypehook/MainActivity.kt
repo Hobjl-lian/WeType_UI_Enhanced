@@ -90,7 +90,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -147,7 +146,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.xposed.wetypehook.ui.ColorPalette
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -555,7 +553,21 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         iconScale = iconScale,
         hyperMaterialEnabled = hyperMaterialEnabled,
         glassOverrides = requireNotNull(parsedGlassOverrides()),
-        followingColors = followingColors
+        followingColors = followingColors,
+        clipboardCrossDevice = WeTypeSettings.DEFAULT_CLIPBOARD_CROSS_DEVICE,
+        clipboardUnlimitedRetention = WeTypeSettings.DEFAULT_CLIPBOARD_UNLIMITED_RETENTION,
+        clipboardUnlimitedTextLength = WeTypeSettings.DEFAULT_CLIPBOARD_UNLIMITED_TEXT_LENGTH,
+        backgroundImageEnabled = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_ENABLED,
+        backgroundImagePath = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_PATH,
+        backgroundImageVersion = 0L,
+        backgroundImageCrop = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_CROP,
+        backgroundImageOpacity = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_OPACITY,
+        backgroundImageBlur = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_BLUR,
+        backgroundImageDim = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_DIM,
+        backgroundImageDarkDim = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_DARK_DIM,
+        backgroundImageScaleMode = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_SCALE_MODE,
+        punctOffsets = emptyMap(),
+        followSystemFont = WeTypeSettings.DEFAULT_FOLLOW_SYSTEM_FONT
     )
 
     companion object {
@@ -1033,7 +1045,6 @@ private fun WeTypeSettingsScreen(
                 )
             }
         }
-        }
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
@@ -1131,7 +1142,7 @@ private fun WeTypeSettingsScreen(
                     onDarkDimChange = { backgroundImageDarkDim = it },
                     scaleMode = backgroundImageScaleMode,
                     onScaleModeChange = { backgroundImageScaleMode = it },
-                    tintColor = currentColor(),
+                    tintColor = effectiveColor(WeTypeSettings.BACKGROUND_COLOR_ID),
                     isDark = currentModeIsDark,
                     hyperMaterialEnabled = hyperMaterialEnabled,
                     canPick = launchBackgroundImagePicker != null,

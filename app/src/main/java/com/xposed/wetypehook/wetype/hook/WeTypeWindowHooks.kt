@@ -153,6 +153,24 @@ internal object WeTypeWindowHooks {
     private val weTypeWindowStates = WeakHashMap<Any, WeTypeWindowState>()
     private val floatingBackgroundStates = WeakHashMap<ViewGroup, WeTypeWindowState>()
     private var miuiClipboardVisibilityProvider: (() -> Boolean)? = null
+    @Volatile
+    private var hostMajorVersionCache = -1
+
+    /**
+     * WeType 4.x 的自绘键盘由 libwxhld 原生引擎管理背景模糊；模块再通过
+     * ViewRootImpl.createBackgroundBlurDrawable 叠加一层，会在首次弹出时把原生
+     * 模糊状态改坏（:hld 进程 SIGSEGV）。4.x 上不再自建模糊 drawable，
+     * 也不关闭宿主模糊，只保留颜色/壁纸/tint/圆角。
+     */
+    private fun shouldHostManageBlur(context: Context): Boolean {
+        hostMajorVersionCache.takeIf { it >= 0 }?.let { return it >= 4 }
+        val major = runCatching {
+            context.packageManager.getPackageInfo("com.tencent.wetype", 0)
+                .versionName?.substringBefore('.')?.toIntOrNull() ?: 0
+        }.getOrDefault(0)
+        hostMajorVersionCache = major
+        return major >= 4
+    }
     @Volatile var colorOsKeyMaterialDarkMode: Boolean? = null
         private set
 
@@ -687,7 +705,8 @@ internal object WeTypeWindowHooks {
             val transparent = state.transparentWindowBackground
                 ?: Color.TRANSPARENT.toDrawable().also { state.transparentWindowBackground = it }
             if (decorView.background !== transparent) {
-                window.setBackgroundBlurRadius(0)
+                // 4.x 保留宿主自己的窗口模糊，避免和原生引擎抢控制权。
+                if (!shouldHostManageBlur(context)) window.setBackgroundBlurRadius(0)
                 window.setBackgroundDrawable(transparent)
             }
         }
@@ -1037,7 +1056,12 @@ internal object WeTypeWindowHooks {
     private fun createBackgroundDrawable(targetView: View, context: Context, style: BackgroundStyle): Drawable {
         val (color, blurRadius, edgeHighlightEnabled, edgeHighlightIntensity, cornerRadii) = style
         val tintDrawable = createTintDrawable(color, cornerRadii)
-        val blurDrawable = createInternalBackgroundBlurDrawable(targetView, blurRadius, cornerRadii)
+        // 4.x 由宿主原生引擎管理模糊，模块不再自建 backdrop blur drawable。
+        val blurDrawable = if (shouldHostManageBlur(context)) {
+            null
+        } else {
+            createInternalBackgroundBlurDrawable(targetView, blurRadius, cornerRadii)
+        }
         val imageSpec = style.backgroundImage
         val systemBlurDrawable = blurDrawable
         // 图片完全不透明时，图片会盖住系统取景模糊；图片就绪后把模糊半径归零，

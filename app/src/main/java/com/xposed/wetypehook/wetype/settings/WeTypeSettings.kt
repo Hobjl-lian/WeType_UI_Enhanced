@@ -421,6 +421,7 @@ object WeTypeSettings {
         profiles.toPreferenceValues().forEach { (key, value) ->
             when (value) {
                 is Int -> editor.putInt(key, value)
+                is Long -> editor.putLong(key, value)
                 is Float -> editor.putFloat(key, value)
                 is Boolean -> editor.putBoolean(key, value)
                 is String -> editor.putString(key, value)
