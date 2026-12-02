@@ -36,6 +36,7 @@ internal class HostPreferencesFile(private val file: File) {
                 // Appearance settings only use these scalar types; ignore unrelated entries.
                 when (parser.name) {
                     "int" -> values[name] = requireNotNull(value).toInt()
+                    "long" -> values[name] = requireNotNull(value).toLong()
                     "float" -> values[name] = requireNotNull(value).toFloat()
                     "boolean" -> values[name] = requireNotNull(value).toBooleanStrict()
                     // <string name="k">text</string> carries its value as element text,

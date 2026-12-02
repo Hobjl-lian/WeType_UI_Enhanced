@@ -6,8 +6,10 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.FileObserver
 import android.util.Log
+import com.xposed.wetypehook.wetype.graphics.WeTypeCrop
 import java.io.File
 import java.util.UUID
+import kotlin.math.roundToInt
 import java.util.concurrent.atomic.AtomicBoolean
 
 object WeTypeSettings {
@@ -41,6 +43,22 @@ object WeTypeSettings {
     private const val KEY_TOOLBAR_ICON_BG_OPACITY = "toolbar_icon_bg_opacity"
     private const val KEY_CUSTOM_ICON_PATH = "custom_icon_path"
     private const val KEY_ICON_SCALE = "icon_scale"
+    private const val KEY_CLIPBOARD_CROSS_DEVICE = "clipboard_cross_device"
+    private const val KEY_CLIPBOARD_UNLIMITED_RETENTION = "clipboard_unlimited_retention"
+    private const val KEY_CLIPBOARD_UNLIMITED_TEXT_LENGTH = "clipboard_unlimited_text_length"
+    private const val KEY_BACKGROUND_IMAGE_ENABLED = "background_image_enabled"
+    private const val KEY_BACKGROUND_IMAGE_PATH = "background_image_path"
+    private const val KEY_BACKGROUND_IMAGE_VERSION = "background_image_version"
+    private const val KEY_BACKGROUND_IMAGE_CROP = "background_image_crop"
+    private const val KEY_BACKGROUND_IMAGE_OPACITY = "background_image_opacity"
+    private const val KEY_BACKGROUND_IMAGE_BLUR = "background_image_blur"
+    private const val KEY_BACKGROUND_IMAGE_DIM = "background_image_dim"
+    private const val KEY_BACKGROUND_IMAGE_DARK_DIM = "background_image_dark_dim"
+    private const val KEY_BACKGROUND_IMAGE_SCALE_MODE = "background_image_scale_mode"
+    /** 逐符号标点偏移：键为 punct_offset_<符号>，值为 "x,y"（dp，可为小数）。 */
+    private const val PUNCT_OFFSET_KEY_PREFIX = "punct_offset_"
+    /** 字体跟随系统：关闭时键盘文字用内置 SF Pro（iOS 原生字形），开启时沿用宿主/系统字体。 */
+    private const val KEY_FOLLOW_SYSTEM_FONT = "follow_system_font"
     const val DEFAULT_LIGHT_COLOR = 0xBDD4D4D4.toInt()
     const val DEFAULT_DARK_COLOR = 0x40000000
     const val DEFAULT_HYPER_MATERIAL_ENABLED = false
@@ -63,6 +81,20 @@ object WeTypeSettings {
     const val DEFAULT_ICON_SCALE = 1.0f
     const val MIN_ICON_SCALE = 0.6f
     const val MAX_ICON_SCALE = 1.4f
+    const val DEFAULT_CLIPBOARD_CROSS_DEVICE = true
+    const val DEFAULT_CLIPBOARD_UNLIMITED_RETENTION = true
+    const val DEFAULT_CLIPBOARD_UNLIMITED_TEXT_LENGTH = true
+    const val DEFAULT_BACKGROUND_IMAGE_ENABLED = false
+    const val DEFAULT_BACKGROUND_IMAGE_PATH = ""
+    const val DEFAULT_BACKGROUND_IMAGE_CROP = "0,0,1,1"
+    const val DEFAULT_BACKGROUND_IMAGE_OPACITY = 255
+    const val DEFAULT_BACKGROUND_IMAGE_BLUR = 50
+    const val DEFAULT_BACKGROUND_IMAGE_DIM = 0
+    const val DEFAULT_BACKGROUND_IMAGE_DARK_DIM = 25
+    const val DEFAULT_BACKGROUND_IMAGE_SCALE_MODE = 0
+    const val MIN_PUNCT_OFFSET_DP = -10f
+    const val MAX_PUNCT_OFFSET_DP = 10f
+    const val DEFAULT_FOLLOW_SYSTEM_FONT = false
 
     private val legacyKeyColorDefaults = mapOf(
         LIGHT_KEY_COLOR_GROUP_ID to 0xFFfcfcfe.toInt(),
@@ -98,8 +130,23 @@ object WeTypeSettings {
         val customIconPath: String,
         val iconScale: Float,
         val hyperMaterialEnabled: Boolean,
+        val clipboardCrossDevice: Boolean,
+        val clipboardUnlimitedRetention: Boolean,
+        val clipboardUnlimitedTextLength: Boolean,
+        val backgroundImageEnabled: Boolean,
+        val backgroundImagePath: String,
+        val backgroundImageVersion: Long,
+        val backgroundImageCrop: String,
+        val backgroundImageOpacity: Int,
+        val backgroundImageBlur: Int,
+        val backgroundImageDim: Int,
+        val backgroundImageDarkDim: Int,
+        val backgroundImageScaleMode: Int,
+        /** 符号（单字符）到 "x,y" 偏移（dp）。 */
+        val punctOffsets: Map<String, String>,
         val glassOverrides: GlassMaterialOverrides = GlassMaterialOverrides(),
-        val followingColors: Set<String> = emptySet()
+        val followingColors: Set<String> = emptySet(),
+        val followSystemFont: Boolean = DEFAULT_FOLLOW_SYSTEM_FONT
     )
 
     data class Profiles(
@@ -291,6 +338,36 @@ object WeTypeSettings {
 
     fun isDisableHotUpdateXposed(): Boolean = readProfilesXposed().disableHotUpdate
 
+    fun isClipboardCrossDeviceXposed(): Boolean = readSnapshotXposed().clipboardCrossDevice
+
+    fun isClipboardUnlimitedRetentionXposed(): Boolean =
+        readSnapshotXposed().clipboardUnlimitedRetention
+
+    fun isClipboardUnlimitedTextLengthXposed(): Boolean =
+        readSnapshotXposed().clipboardUnlimitedTextLength
+
+    fun isBackgroundImageEnabledXposed(): Boolean = readSnapshotXposed().backgroundImageEnabled
+
+    fun getBackgroundImagePathXposed(): String = readSnapshotXposed().backgroundImagePath
+
+    fun getBackgroundImageVersionXposed(): Long = readSnapshotXposed().backgroundImageVersion
+
+    fun getBackgroundImageCropXposed(): String = readSnapshotXposed().backgroundImageCrop
+
+    fun getBackgroundImageOpacityXposed(): Int = readSnapshotXposed().backgroundImageOpacity
+
+    fun getBackgroundImageBlurXposed(): Int = readSnapshotXposed().backgroundImageBlur
+
+    fun getBackgroundImageDimXposed(): Int = readSnapshotXposed().backgroundImageDim
+
+    fun getBackgroundImageDarkDimXposed(): Int = readSnapshotXposed().backgroundImageDarkDim
+
+    fun getBackgroundImageScaleModeXposed(): Int = readSnapshotXposed().backgroundImageScaleMode
+
+    fun getPunctOffsetsXposed(): Map<String, String> = readSnapshotXposed().punctOffsets
+
+    fun isFollowSystemFontXposed(): Boolean = readSnapshotXposed().followSystemFont
+
     fun getAppearanceColorXposed(groupId: String, resources: Resources? = null): Int =
         readSnapshotXposed(resources).appearanceColors[groupId]
             ?: WeTypeAppearanceColorGroups.findById(groupId)?.defaultColor
@@ -349,6 +426,12 @@ object WeTypeSettings {
                 is String -> editor.putString(key, value)
             }
         }
+        // 清理用户已删除的逐符号偏移，避免旧键残留。
+        val punctKeys = profiles.light.punctOffsets.keys
+            .mapTo(mutableSetOf()) { "$PUNCT_OFFSET_KEY_PREFIX$it" }
+        preferences.all.keys
+            .filter { it.startsWith(PUNCT_OFFSET_KEY_PREFIX) && it !in punctKeys }
+            .forEach { editor.remove(it) }
         // A fresh token forces a disk write even if another process changed the file
         // while this process still has the same values in its SharedPreferences cache.
         editor.putString(KEY_WRITE_TOKEN, UUID.randomUUID().toString())
@@ -400,6 +483,24 @@ object WeTypeSettings {
         }
         writeProfile(LIGHT_PROFILE_PREFIX, profiles.light)
         writeProfile(DARK_PROFILE_PREFIX, profiles.dark)
+        // 以下设置不分浅色/深色，按全局键存储；读取时合并进两套方案。
+        val global = profiles.light
+        put(KEY_CLIPBOARD_CROSS_DEVICE, global.clipboardCrossDevice)
+        put(KEY_CLIPBOARD_UNLIMITED_RETENTION, global.clipboardUnlimitedRetention)
+        put(KEY_CLIPBOARD_UNLIMITED_TEXT_LENGTH, global.clipboardUnlimitedTextLength)
+        put(KEY_BACKGROUND_IMAGE_ENABLED, global.backgroundImageEnabled)
+        put(KEY_BACKGROUND_IMAGE_PATH, global.backgroundImagePath)
+        put(KEY_BACKGROUND_IMAGE_VERSION, global.backgroundImageVersion)
+        put(KEY_BACKGROUND_IMAGE_CROP, global.backgroundImageCrop)
+        put(KEY_BACKGROUND_IMAGE_OPACITY, global.backgroundImageOpacity)
+        put(KEY_BACKGROUND_IMAGE_BLUR, global.backgroundImageBlur)
+        put(KEY_BACKGROUND_IMAGE_DIM, global.backgroundImageDim)
+        put(KEY_BACKGROUND_IMAGE_DARK_DIM, global.backgroundImageDarkDim)
+        put(KEY_BACKGROUND_IMAGE_SCALE_MODE, global.backgroundImageScaleMode)
+        put(KEY_FOLLOW_SYSTEM_FONT, global.followSystemFont)
+        global.punctOffsets.forEach { (symbol, value) ->
+            put("$PUNCT_OFFSET_KEY_PREFIX$symbol", value)
+        }
     }
 
     internal fun Map<String, Any>.toProfiles(): Profiles {
@@ -408,7 +509,8 @@ object WeTypeSettings {
             if (!hasProfiles) return toSnapshot(isDark, legacy = true)
             val prefix = if (isDark) DARK_PROFILE_PREFIX else LIGHT_PROFILE_PREFIX
             val values = entries.filter { it.key.startsWith(prefix) }
-                .associate { it.key.removePrefix(prefix) to it.value }
+                .associate { it.key.removePrefix(prefix) to it.value } +
+                entries.filter { isGlobalSettingKey(it.key) }.associate { it.key to it.value }
             return values.toSnapshot(isDark, legacy = false)
         }
         val profiles = Profiles(
@@ -463,9 +565,63 @@ object WeTypeSettings {
                 group.id to migrateLegacyKeyOpacity(group, color, legacyKeyOpacity)
             },
             hyperMaterialEnabled = getBoolean(KEY_HYPER_MATERIAL_ENABLED, DEFAULT_HYPER_MATERIAL_ENABLED),
+            clipboardCrossDevice = getBoolean(
+                KEY_CLIPBOARD_CROSS_DEVICE,
+                DEFAULT_CLIPBOARD_CROSS_DEVICE
+            ),
+            clipboardUnlimitedRetention = getBoolean(
+                KEY_CLIPBOARD_UNLIMITED_RETENTION,
+                DEFAULT_CLIPBOARD_UNLIMITED_RETENTION
+            ),
+            clipboardUnlimitedTextLength = getBoolean(
+                KEY_CLIPBOARD_UNLIMITED_TEXT_LENGTH,
+                DEFAULT_CLIPBOARD_UNLIMITED_TEXT_LENGTH
+            ),
+            backgroundImageEnabled = getBoolean(
+                KEY_BACKGROUND_IMAGE_ENABLED,
+                DEFAULT_BACKGROUND_IMAGE_ENABLED
+            ) && getString(KEY_BACKGROUND_IMAGE_PATH, DEFAULT_BACKGROUND_IMAGE_PATH).isNotEmpty(),
+            backgroundImagePath = getString(
+                KEY_BACKGROUND_IMAGE_PATH,
+                DEFAULT_BACKGROUND_IMAGE_PATH
+            ),
+            backgroundImageVersion = getLong(KEY_BACKGROUND_IMAGE_VERSION, 0L),
+            backgroundImageCrop = WeTypeCrop.format(
+                WeTypeCrop.parse(getString(KEY_BACKGROUND_IMAGE_CROP, DEFAULT_BACKGROUND_IMAGE_CROP))
+            ),
+            backgroundImageOpacity = getInt(
+                KEY_BACKGROUND_IMAGE_OPACITY,
+                DEFAULT_BACKGROUND_IMAGE_OPACITY
+            ).coerceIn(0, 255),
+            backgroundImageBlur = getInt(
+                KEY_BACKGROUND_IMAGE_BLUR,
+                DEFAULT_BACKGROUND_IMAGE_BLUR
+            ).coerceIn(0, 500),
+            backgroundImageDim = getInt(
+                KEY_BACKGROUND_IMAGE_DIM,
+                DEFAULT_BACKGROUND_IMAGE_DIM
+            ).coerceIn(0, 100),
+            backgroundImageDarkDim = getInt(
+                KEY_BACKGROUND_IMAGE_DARK_DIM,
+                DEFAULT_BACKGROUND_IMAGE_DARK_DIM
+            ).coerceIn(0, 100),
+            backgroundImageScaleMode = getInt(
+                KEY_BACKGROUND_IMAGE_SCALE_MODE,
+                DEFAULT_BACKGROUND_IMAGE_SCALE_MODE
+            ).coerceIn(0, 1),
+            punctOffsets = entries
+                .filter { (key, value) ->
+                    key.startsWith(PUNCT_OFFSET_KEY_PREFIX) &&
+                        key.removePrefix(PUNCT_OFFSET_KEY_PREFIX).length == 1 &&
+                        value is String
+                }
+                .associate { (key, value) ->
+                    key.removePrefix(PUNCT_OFFSET_KEY_PREFIX) to (value as String)
+                },
             glassOverrides = GlassMaterialOverrides.read(this),
             followingColors = if (legacy) emptySet() else getString(KEY_FOLLOWING_COLORS, "")
-                .split(',').toSet()
+                .split(',').toSet(),
+            followSystemFont = getBoolean(KEY_FOLLOW_SYSTEM_FONT, DEFAULT_FOLLOW_SYSTEM_FONT)
         ).normalized()
     }
 
@@ -496,8 +652,28 @@ object WeTypeSettings {
         appearanceColors = WeTypeAppearanceColorGroups.groups.associate { group ->
             group.id to (appearanceColors[group.id] ?: group.defaultColor)
         },
-        followingColors = followingColors.filterTo(mutableSetOf()) { it in colorIds }
+        followingColors = followingColors.filterTo(mutableSetOf()) { it in colorIds },
+        backgroundImageEnabled = backgroundImageEnabled && backgroundImagePath.isNotEmpty(),
+        backgroundImageCrop = WeTypeCrop.format(WeTypeCrop.parse(backgroundImageCrop)),
+        backgroundImageOpacity = backgroundImageOpacity.coerceIn(0, 255),
+        backgroundImageBlur = backgroundImageBlur.coerceIn(0, 500),
+        backgroundImageDim = backgroundImageDim.coerceIn(0, 100),
+        backgroundImageDarkDim = backgroundImageDarkDim.coerceIn(0, 100),
+        backgroundImageScaleMode = backgroundImageScaleMode.coerceIn(0, 1),
+        punctOffsets = punctOffsets
+            .filterKeys { it.length == 1 }
+            .mapValues { (_, value) -> normalizePunctOffset(value) }
+            .filterValues { it != "0.0,0.0" }
     )
+
+    /** 把 "x,y" 归一化为 ±MAX_PUNCT_OFFSET_DP 范围内、保留一位小数的文本。 */
+    private fun normalizePunctOffset(value: String): String {
+        val parts = value.split(',')
+        fun clamp(raw: String?): Float =
+            (raw?.toFloatOrNull() ?: 0f).coerceIn(MIN_PUNCT_OFFSET_DP, MAX_PUNCT_OFFSET_DP)
+        fun format(raw: Float): String = ((raw * 10f).roundToInt() / 10.0).toString()
+        return "${format(clamp(parts.getOrNull(0)))},${format(clamp(parts.getOrNull(1)))}"
+    }
 
     private fun migrateLegacyKeyOpacity(
         group: WeTypeAppearanceColorGroup,
@@ -509,6 +685,20 @@ object WeTypeSettings {
     }
 
     private fun Map<String, Any>.getInt(key: String, default: Int): Int = this[key] as? Int ?: default
+
+    /** 不分浅色/深色的全局键，读取时合并进两套外观方案。 */
+    private fun isGlobalSettingKey(key: String): Boolean =
+        key.startsWith(PUNCT_OFFSET_KEY_PREFIX) || key == KEY_CLIPBOARD_CROSS_DEVICE ||
+            key == KEY_CLIPBOARD_UNLIMITED_RETENTION || key == KEY_CLIPBOARD_UNLIMITED_TEXT_LENGTH ||
+            key == KEY_BACKGROUND_IMAGE_ENABLED || key == KEY_BACKGROUND_IMAGE_PATH ||
+            key == KEY_BACKGROUND_IMAGE_VERSION || key == KEY_BACKGROUND_IMAGE_CROP ||
+            key == KEY_BACKGROUND_IMAGE_OPACITY || key == KEY_BACKGROUND_IMAGE_BLUR ||
+            key == KEY_BACKGROUND_IMAGE_DIM || key == KEY_BACKGROUND_IMAGE_DARK_DIM ||
+            key == KEY_BACKGROUND_IMAGE_SCALE_MODE || key == KEY_FOLLOW_SYSTEM_FONT
+
+    private fun Map<String, Any>.getLong(key: String, default: Long): Long =
+        (this[key] as? Long) ?: (this[key] as? Int)?.toLong() ?: default
+
     private fun Map<String, Any>.getFloat(key: String, default: Float): Float = this[key] as? Float ?: default
     private fun Map<String, Any>.getBoolean(key: String, default: Boolean): Boolean = this[key] as? Boolean ?: default
     private fun Map<String, Any>.getString(key: String, default: String): String = this[key] as? String ?: default
@@ -528,7 +718,21 @@ object WeTypeSettings {
         customIconPath = DEFAULT_CUSTOM_ICON_PATH,
         iconScale = DEFAULT_ICON_SCALE,
         appearanceColors = WeTypeAppearanceColorGroups.defaultColors(),
-        hyperMaterialEnabled = DEFAULT_HYPER_MATERIAL_ENABLED
+        hyperMaterialEnabled = DEFAULT_HYPER_MATERIAL_ENABLED,
+        clipboardCrossDevice = DEFAULT_CLIPBOARD_CROSS_DEVICE,
+        clipboardUnlimitedRetention = DEFAULT_CLIPBOARD_UNLIMITED_RETENTION,
+        clipboardUnlimitedTextLength = DEFAULT_CLIPBOARD_UNLIMITED_TEXT_LENGTH,
+        backgroundImageEnabled = DEFAULT_BACKGROUND_IMAGE_ENABLED,
+        backgroundImagePath = DEFAULT_BACKGROUND_IMAGE_PATH,
+        backgroundImageVersion = 0L,
+        backgroundImageCrop = DEFAULT_BACKGROUND_IMAGE_CROP,
+        backgroundImageOpacity = DEFAULT_BACKGROUND_IMAGE_OPACITY,
+        backgroundImageBlur = DEFAULT_BACKGROUND_IMAGE_BLUR,
+        backgroundImageDim = DEFAULT_BACKGROUND_IMAGE_DIM,
+        backgroundImageDarkDim = DEFAULT_BACKGROUND_IMAGE_DARK_DIM,
+        backgroundImageScaleMode = DEFAULT_BACKGROUND_IMAGE_SCALE_MODE,
+        punctOffsets = emptyMap(),
+        followSystemFont = DEFAULT_FOLLOW_SYSTEM_FONT
     )
 
     fun defaultProfiles(): Profiles = Profiles(defaultSnapshot(false), defaultSnapshot(true))

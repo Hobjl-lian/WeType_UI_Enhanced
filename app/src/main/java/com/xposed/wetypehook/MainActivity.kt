@@ -27,11 +27,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -59,8 +64,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,12 +81,19 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.layout.ContentScale
@@ -94,11 +110,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.xposed.wetypehook.ui.TabRowWithContour
+import com.xposed.wetypehook.wetype.graphics.MAX_CROP_ZOOM
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageSpec
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageStore
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundScaleMode
+import com.xposed.wetypehook.wetype.graphics.WeTypeCrop
+import com.xposed.wetypehook.wetype.graphics.WeTypeCropViewport
+import com.xposed.wetypehook.wetype.graphics.clampViewport
+import com.xposed.wetypehook.wetype.graphics.cropForViewport
+import com.xposed.wetypehook.wetype.graphics.viewportForCrop
 import com.xposed.wetypehook.wetype.graphics.WeTypeHyperMaterial
 import com.xposed.wetypehook.wetype.graphics.SfSymbols
 import com.xposed.wetypehook.wetype.graphics.SvgPathImporter
@@ -113,9 +140,11 @@ import com.xposed.wetypehook.wetype.settings.WeTypeAppearanceColorGroups
 import com.xposed.wetypehook.wetype.settings.GlassMaterialOverrides
 import com.xposed.wetypehook.wetype.settings.GlassSliderParameter
 import com.xposed.wetypehook.wetype.settings.GlassOverrideField
+import com.xposed.wetypehook.wetype.settings.WeTypeKeyboardMetrics
 import com.xposed.wetypehook.wetype.settings.WeTypeSettings
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -129,6 +158,7 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -144,13 +174,25 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val EXTRA_OPEN_WETYPE_EMBEDDED_SETTINGS = "com.xposed.wetypehook.extra.OPEN_WETYPE_EMBEDDED_SETTINGS"
 private const val ACTIVATION_HEARTBEAT_WINDOW_MS = 4_000L
 private const val ACTIVATION_KEYBOARD_RETRY_COUNT = 3
 private const val ACTIVATION_KEYBOARD_RETRY_DELAY_MS = 450L
+
+private data class BackgroundImageCropSession(
+    val image: ImageBitmap,
+    val initialCrop: WeTypeCrop,
+    val viewportAspect: Float,
+    val version: Long
+)
 
 private fun ModuleActivationTracker.ActivationStatus.hasFreshHeartbeat(
     now: Long = System.currentTimeMillis()
@@ -590,6 +632,11 @@ private fun WeTypeSettingsScreen(
     val hostActivity = remember(preferencesContext) { preferencesContext.findHostActivity() }
     var launcherIconHidden by remember(hostActivity) { mutableStateOf<Boolean?>(null) }
     var launcherIconRequestCode by remember(hostActivity) { mutableStateOf<Int?>(null) }
+    var restartDialogTitleRes by remember { mutableStateOf<Int?>(null) }
+    val punctOffsets = remember {
+        mutableStateMapOf<String, String>().apply { putAll(profiles.light.punctOffsets) }
+    }
+    var newPunctSymbol by rememberSaveable { mutableStateOf("") }
 
     fun requestLauncherIcon(hidden: Boolean? = null) {
         if (launcherIconRequestCode != null) return
@@ -633,6 +680,163 @@ private fun WeTypeSettingsScreen(
     }
     var darkDraft by rememberSaveable(stateSaver = AppearanceDraft.Saver) {
         mutableStateOf(AppearanceDraft(profiles.dark.copy(followingColors = profiles.profile(true).followingColors)))
+    }
+    var clipboardCrossDevice by rememberSaveable {
+        mutableStateOf(profiles.light.clipboardCrossDevice)
+    }
+    var clipboardUnlimitedRetention by rememberSaveable {
+        mutableStateOf(profiles.light.clipboardUnlimitedRetention)
+    }
+    var clipboardUnlimitedTextLength by rememberSaveable {
+        mutableStateOf(profiles.light.clipboardUnlimitedTextLength)
+    }
+    var followSystemFont by rememberSaveable {
+        mutableStateOf(profiles.light.followSystemFont)
+    }
+    var backgroundImageEnabled by rememberSaveable {
+        mutableStateOf(profiles.light.backgroundImageEnabled)
+    }
+    var backgroundImagePath by rememberSaveable { mutableStateOf(profiles.light.backgroundImagePath) }
+    var backgroundImageVersion by rememberSaveable { mutableStateOf(profiles.light.backgroundImageVersion) }
+    var backgroundImageCrop by rememberSaveable { mutableStateOf(profiles.light.backgroundImageCrop) }
+    var backgroundImageOpacity by rememberSaveable {
+        mutableIntStateOf(profiles.light.backgroundImageOpacity)
+    }
+    var backgroundImageBlur by rememberSaveable {
+        mutableIntStateOf(profiles.light.backgroundImageBlur)
+    }
+    var backgroundImageDim by rememberSaveable { mutableIntStateOf(profiles.light.backgroundImageDim) }
+    var backgroundImageDarkDim by rememberSaveable {
+        mutableIntStateOf(profiles.light.backgroundImageDarkDim)
+    }
+    var backgroundImageScaleMode by rememberSaveable {
+        mutableIntStateOf(profiles.light.backgroundImageScaleMode)
+    }
+    var backgroundImageImporting by remember { mutableStateOf(false) }
+    var backgroundImageCropSession by remember {
+        mutableStateOf<BackgroundImageCropSession?>(null)
+    }
+    val settingsScope = rememberCoroutineScope()
+
+    fun currentBackgroundImageSpec(): WeTypeBackgroundImageSpec? {
+        if (backgroundImagePath.isEmpty()) return null
+        return WeTypeBackgroundImageSpec(
+            path = backgroundImagePath,
+            version = backgroundImageVersion,
+            crop = WeTypeCrop.parse(backgroundImageCrop),
+            opacity = backgroundImageOpacity,
+            blur = backgroundImageBlur,
+            dim = backgroundImageDim,
+            darkDim = backgroundImageDarkDim,
+            scaleMode = WeTypeBackgroundScaleMode.fromValue(backgroundImageScaleMode)
+        )
+    }
+
+    fun openBackgroundImageCrop(path: String) {
+        if (path.isEmpty() || backgroundImageImporting) return
+        backgroundImageImporting = true
+        settingsScope.launch {
+            val source = withContext(Dispatchers.IO) {
+                WeTypeBackgroundImageStore.loadSourceForCrop(preferencesContext, path)
+            }
+            backgroundImageImporting = false
+            if (source == null) {
+                Toast.makeText(
+                    context,
+                    R.string.settings_background_image_import_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            backgroundImageCropSession = BackgroundImageCropSession(
+                image = source.asImageBitmap(),
+                initialCrop = WeTypeCrop.parse(backgroundImageCrop),
+                viewportAspect = WeTypeKeyboardMetrics.readAspect(preferencesContext),
+                version = backgroundImageVersion
+            )
+        }
+    }
+
+    fun handlePickedBackgroundImage(uri: Uri?) {
+        if (uri == null || backgroundImageImporting) return
+        backgroundImageImporting = true
+        settingsScope.launch {
+            val importedPath = withContext(Dispatchers.IO) {
+                WeTypeBackgroundImageStore.importFromUri(preferencesContext, uri)
+            }
+            if (importedPath == null) {
+                backgroundImageImporting = false
+                Toast.makeText(
+                    context,
+                    R.string.settings_background_image_import_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            backgroundImagePath = importedPath
+            backgroundImageVersion = System.currentTimeMillis()
+            backgroundImageEnabled = true
+            backgroundImageImporting = false
+            openBackgroundImageCrop(importedPath)
+        }
+    }
+
+    val imageResultRegistryOwner = LocalActivityResultRegistryOwner.current
+    val backgroundImagePicker = imageResultRegistryOwner?.let {
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            handlePickedBackgroundImage(uri)
+        }
+    }
+    val backgroundImageHostLauncher: (() -> Unit)? = if (
+        backgroundImagePicker == null && hostActivity != null
+    ) {
+        {
+            val requestCode = HostActivityResultBridge.register { resultCode, uri ->
+                if (resultCode == Activity.RESULT_OK) handlePickedBackgroundImage(uri)
+            }
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+            }
+            runCatching { hostActivity.startActivityForResult(intent, requestCode) }
+                .onFailure { error ->
+                    HostActivityResultBridge.dispatch(
+                        requestCode,
+                        Activity.RESULT_CANCELED,
+                        null
+                    )
+                    Toast.makeText(
+                        context,
+                        error.message ?: error.javaClass.simpleName,
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+        }
+    } else {
+        null
+    }
+    val launchBackgroundImagePicker: (() -> Unit)? = when {
+        backgroundImagePicker != null -> ({
+            backgroundImagePicker.launch(arrayOf("image/*"))
+        })
+        backgroundImageHostLauncher != null -> backgroundImageHostLauncher
+        else -> null
+    }
+    val backgroundPreviewKey =
+        "$backgroundImagePath|$backgroundImageVersion|$backgroundImageCrop|$backgroundImageBlur"
+    val backgroundImagePreview by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = backgroundPreviewKey
+    ) {
+        val spec = currentBackgroundImageSpec()
+        if (spec == null) {
+            value = null
+            return@produceState
+        }
+        delay(30)
+        value = withContext(Dispatchers.IO) {
+            WeTypeBackgroundImageStore.loadPreview(preferencesContext, spec)?.asImageBitmap()
+        }
     }
     var currentModeIsDark by rememberSaveable { mutableStateOf(systemDarkMode) }
     val draft = if (currentModeIsDark) darkDraft else lightDraft
@@ -710,19 +914,38 @@ private fun WeTypeSettingsScreen(
                 return false
             }
         }
+        fun withGlobalSettings(profile: WeTypeSettings.Snapshot) = profile.copy(
+            clipboardCrossDevice = clipboardCrossDevice,
+            clipboardUnlimitedRetention = clipboardUnlimitedRetention,
+            clipboardUnlimitedTextLength = clipboardUnlimitedTextLength,
+            backgroundImageEnabled = backgroundImageEnabled,
+            backgroundImagePath = backgroundImagePath,
+            backgroundImageVersion = backgroundImageVersion,
+            backgroundImageCrop = backgroundImageCrop,
+            backgroundImageOpacity = backgroundImageOpacity,
+            backgroundImageBlur = backgroundImageBlur,
+            backgroundImageDim = backgroundImageDim,
+            backgroundImageDarkDim = backgroundImageDarkDim,
+            backgroundImageScaleMode = backgroundImageScaleMode,
+            punctOffsets = punctOffsets.toMap(),
+            followSystemFont = followSystemFont
+        )
         return WeTypeSettings.save(
             context = preferencesContext,
             profiles = WeTypeSettings.Profiles(
-                light = lightDraft.toSnapshot(),
-                dark = darkDraft.toSnapshot(),
+                light = withGlobalSettings(lightDraft.toSnapshot()),
+                dark = withGlobalSettings(darkDraft.toSnapshot()),
                 disableHotUpdate = disableHotUpdate
             ),
             onPersisted = { saved ->
-                Toast.makeText(
-                    context,
-                    if (saved) R.string.settings_saved else R.string.settings_save_failed,
-                    Toast.LENGTH_SHORT
-                ).show()
+                if (saved) {
+                    // 保存成功后再清理未被引用的旧图（选图后取消保存不会误删当前图）。
+                    WeTypeBackgroundImageStore.prune(preferencesContext, backgroundImagePath)
+                    // 保存成功即提示重启输入法进程，避免用户再去系统设置里手动结束。
+                    restartDialogTitleRes = R.string.settings_saved
+                } else {
+                    Toast.makeText(context, R.string.settings_save_failed, Toast.LENGTH_SHORT).show()
+                }
             }
         )
     }
@@ -750,6 +973,7 @@ private fun WeTypeSettingsScreen(
 
     val scrollBehavior = MiuixScrollBehavior(state = rememberTopAppBarState())
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -800,9 +1024,15 @@ private fun WeTypeSettingsScreen(
                     edgeHighlightIntensity = draft.edgeHighlightIntensity,
                     lightKeyColor = keyColorValue(false),
                     darkKeyColor = keyColorValue(true),
-                    isDark = currentModeIsDark
+                    isDark = currentModeIsDark,
+                    backgroundImage = backgroundImagePreview,
+                    backgroundImageOpacity = backgroundImageOpacity,
+                    backgroundImageDim = backgroundImageDim,
+                    backgroundImageDarkDim = backgroundImageDarkDim,
+                    backgroundImageScaleMode = backgroundImageScaleMode
                 )
             }
+        }
         }
     ) { paddingValues ->
         LazyColumn(
@@ -878,6 +1108,47 @@ private fun WeTypeSettingsScreen(
                         )
                     }
                 }
+            }
+
+            // 背景图片分组
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.settings_group_background_image)
+                )
+                BackgroundImageSettingsCard(
+                    enabled = backgroundImageEnabled,
+                    onEnabledChange = { backgroundImageEnabled = it },
+                    hasImage = backgroundImagePath.isNotEmpty(),
+                    preview = backgroundImagePreview,
+                    importing = backgroundImageImporting,
+                    opacity = backgroundImageOpacity,
+                    onOpacityChange = { backgroundImageOpacity = it },
+                    blur = backgroundImageBlur,
+                    onBlurChange = { backgroundImageBlur = it },
+                    imageDim = backgroundImageDim,
+                    onImageDimChange = { backgroundImageDim = it },
+                    darkDim = backgroundImageDarkDim,
+                    onDarkDimChange = { backgroundImageDarkDim = it },
+                    scaleMode = backgroundImageScaleMode,
+                    onScaleModeChange = { backgroundImageScaleMode = it },
+                    tintColor = currentColor(),
+                    isDark = currentModeIsDark,
+                    hyperMaterialEnabled = hyperMaterialEnabled,
+                    canPick = launchBackgroundImagePicker != null,
+                    onPick = { launchBackgroundImagePicker?.invoke() },
+                    onCrop = { openBackgroundImageCrop(backgroundImagePath) },
+                    onRemove = {
+                        WeTypeBackgroundImageStore.delete(
+                            preferencesContext,
+                            backgroundImagePath
+                        )
+                        WeTypeBackgroundImageStore.prune(preferencesContext, "")
+                        backgroundImagePath = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_PATH
+                        backgroundImageEnabled = false
+                        backgroundImageCrop = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_CROP
+                        backgroundImageVersion = 0L
+                    }
+                )
             }
 
             // 外观分组
@@ -1036,6 +1307,114 @@ private fun WeTypeSettingsScreen(
                 }
             }
 
+            // 字体与标点分组
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.settings_group_font_punct)
+                )
+                Card(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    Column {
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_follow_system_font_title),
+                            description = stringResource(R.string.settings_follow_system_font_desc),
+                            checked = followSystemFont,
+                            onCheckedChange = { followSystemFont = it }
+                        )
+                        HorizontalDivider()
+                        BasicComponent(
+                            title = stringResource(R.string.settings_punct_offset_title),
+                            summary = stringResource(R.string.settings_punct_offset_desc)
+                        )
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextField(
+                                value = newPunctSymbol,
+                                onValueChange = { input -> newPunctSymbol = input.take(1) },
+                                label = stringResource(R.string.settings_punct_offset_add_hint),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            TextButton(
+                                text = stringResource(R.string.settings_punct_offset_add),
+                                enabled = newPunctSymbol.isNotEmpty() &&
+                                    !punctOffsets.containsKey(newPunctSymbol),
+                                onClick = {
+                                    if (newPunctSymbol.isNotEmpty()) {
+                                        punctOffsets[newPunctSymbol] = "0.0,0.0"
+                                        newPunctSymbol = ""
+                                    }
+                                }
+                            )
+                        }
+                        if (punctOffsets.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.settings_punct_offset_empty),
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                style = MiuixTheme.textStyles.body2,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        } else {
+                            punctOffsets.keys.sorted().forEach { symbol ->
+                                HorizontalDivider()
+                                PunctOffsetEditor(
+                                    symbol = symbol,
+                                    value = punctOffsets[symbol] ?: "0.0,0.0",
+                                    onChange = { punctOffsets[symbol] = it },
+                                    onRemove = { punctOffsets.remove(symbol) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 剪贴板分组
+            item {
+                SmallTitle(
+                    text = stringResource(R.string.settings_group_clipboard)
+                )
+                Card(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    Column {
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_clipboard_cross_device_title),
+                            description = stringResource(R.string.settings_clipboard_cross_device_desc),
+                            checked = clipboardCrossDevice,
+                            onCheckedChange = { clipboardCrossDevice = it }
+                        )
+
+                        HorizontalDivider()
+
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_clipboard_retention_title),
+                            description = stringResource(R.string.settings_clipboard_retention_desc),
+                            checked = clipboardUnlimitedRetention,
+                            onCheckedChange = { clipboardUnlimitedRetention = it }
+                        )
+
+                        HorizontalDivider()
+
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_clipboard_text_length_title),
+                            description = stringResource(R.string.settings_clipboard_text_length_desc),
+                            checked = clipboardUnlimitedTextLength,
+                            onCheckedChange = { clipboardUnlimitedTextLength = it }
+                        )
+                    }
+                }
+            }
+
             // 其他分组
             item {
                 SmallTitle(
@@ -1104,6 +1483,499 @@ private fun WeTypeSettingsScreen(
 
         }
     }
+
+    restartDialogTitleRes?.let { titleRes ->
+        SettingsRestartOverlay(
+            titleRes = titleRes,
+            onDismiss = { restartDialogTitleRes = null },
+            onRestart = {
+                restartDialogTitleRes = null
+                WeTypeProcessRestart.requestRestart(context)
+            }
+        )
+    }
+    backgroundImageCropSession?.let { session ->
+        BackgroundImageCropOverlay(
+            session = session,
+            onCancel = { backgroundImageCropSession = null },
+            onConfirm = { crop ->
+                backgroundImageCrop = WeTypeCrop.format(crop)
+                backgroundImageVersion = System.currentTimeMillis()
+                backgroundImageCropSession = null
+            }
+        )
+    }
+    }
+}
+
+@Composable
+private fun BackgroundImageSettingsCard(
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    hasImage: Boolean,
+    preview: ImageBitmap?,
+    importing: Boolean,
+    opacity: Int,
+    onOpacityChange: (Int) -> Unit,
+    blur: Int,
+    onBlurChange: (Int) -> Unit,
+    imageDim: Int,
+    onImageDimChange: (Int) -> Unit,
+    darkDim: Int,
+    onDarkDimChange: (Int) -> Unit,
+    scaleMode: Int,
+    onScaleModeChange: (Int) -> Unit,
+    tintColor: Int,
+    isDark: Boolean,
+    hyperMaterialEnabled: Boolean,
+    canPick: Boolean,
+    onPick: () -> Unit,
+    onCrop: () -> Unit,
+    onRemove: () -> Unit
+) {
+    Card(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        insideMargin = PaddingValues(0.dp)
+    ) {
+        Column {
+            if (hyperMaterialEnabled) {
+                BasicComponent(
+                    title = stringResource(R.string.settings_background_image_title),
+                    summary = stringResource(R.string.settings_background_image_hyper_material_disabled)
+                )
+            } else {
+                MiuixSwitchWidget(
+                    title = stringResource(R.string.settings_background_image_enabled_title),
+                    description = stringResource(R.string.settings_background_image_enabled_desc),
+                    checked = enabled,
+                    enabled = hasImage,
+                    onCheckedChange = onEnabledChange
+                )
+                HorizontalDivider()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .height(140.dp)
+                        .clip(ContinuousRoundedRectangle(16.dp))
+                        .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview,
+                            contentDescription = null,
+                            contentScale = if (scaleMode == 1) {
+                                ContentScale.FillBounds
+                            } else {
+                                ContentScale.Crop
+                            },
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha((opacity / 255f).coerceIn(0f, 1f))
+                        )
+                        if (imageDim > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        ComposeColor.Black.copy(alpha = imageDim / 100f)
+                                    )
+                            )
+                        }
+                        if (isDark && darkDim > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        ComposeColor.Black.copy(alpha = darkDim / 100f)
+                                    )
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(ComposeColor(tintColor))
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(
+                                if (hasImage) {
+                                    R.string.settings_background_image_preview_loading
+                                } else {
+                                    R.string.settings_background_image_empty
+                                }
+                            ),
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            style = MiuixTheme.textStyles.body2
+                        )
+                    }
+                    if (importing) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(ComposeColor.Black.copy(alpha = 0.35f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_background_image_processing),
+                                color = ComposeColor.White,
+                                style = MiuixTheme.textStyles.main
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        text = stringResource(
+                            if (hasImage) {
+                                R.string.settings_background_image_replace
+                            } else {
+                                R.string.settings_background_image_pick
+                            }
+                        ),
+                        enabled = canPick && !importing,
+                        onClick = onPick
+                    )
+                    TextButton(
+                        text = stringResource(R.string.settings_background_image_crop),
+                        enabled = hasImage && !importing,
+                        onClick = onCrop
+                    )
+                    TextButton(
+                        text = stringResource(R.string.settings_background_image_remove),
+                        enabled = hasImage && !importing,
+                        onClick = onRemove
+                    )
+                }
+
+                if (hasImage) {
+                    HorizontalDivider()
+                    SliderPreferenceItem(
+                        title = stringResource(R.string.settings_background_image_opacity_title),
+                        value = opacity,
+                        max = 255,
+                        onValueChange = onOpacityChange
+                    )
+                    SliderPreferenceItem(
+                        title = stringResource(R.string.settings_background_image_blur_title),
+                        value = blur,
+                        max = 500,
+                        onValueChange = onBlurChange
+                    )
+                    SliderPreferenceItem(
+                        title = stringResource(R.string.settings_background_image_dim_title),
+                        value = imageDim,
+                        max = 100,
+                        onValueChange = onImageDimChange
+                    )
+                    SliderPreferenceItem(
+                        title = stringResource(R.string.settings_background_image_dark_dim_title),
+                        value = darkDim,
+                        max = 100,
+                        onValueChange = onDarkDimChange
+                    )
+                    TabRowWithContour(
+                        tabs = listOf(
+                            stringResource(R.string.settings_background_image_scale_crop),
+                            stringResource(R.string.settings_background_image_scale_stretch)
+                        ),
+                        selectedTabIndex = scaleMode.coerceIn(0, 1),
+                        onTabSelected = onScaleModeChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_background_image_hint),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.body2,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundImageCropOverlay(
+    session: BackgroundImageCropSession,
+    onCancel: () -> Unit,
+    onConfirm: (WeTypeCrop) -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ComposeColor.Black.copy(alpha = 0.94f))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {}
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CropOverlayAction(
+                    text = stringResource(R.string.settings_background_image_crop_cancel),
+                    onClick = onCancel
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.settings_background_image_crop_title),
+                    color = ComposeColor.White,
+                    style = MiuixTheme.textStyles.main
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(72.dp))
+            }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val bottomBarHeight = 140.dp
+                val availableHeight = (maxHeight - bottomBarHeight).coerceAtLeast(120.dp)
+                val aspect = session.viewportAspect.coerceIn(0.4f, 3f)
+                val viewportWidth: androidx.compose.ui.unit.Dp
+                val viewportHeight: androidx.compose.ui.unit.Dp
+                if (maxWidth / availableHeight > aspect) {
+                    viewportHeight = availableHeight
+                    viewportWidth = availableHeight * aspect
+                } else {
+                    viewportWidth = maxWidth
+                    viewportHeight = maxWidth / aspect
+                }
+                val density = LocalDensity.current
+                val viewportPxWidth = with(density) { viewportWidth.toPx() }.roundToInt()
+                val viewportPxHeight = with(density) { viewportHeight.toPx() }.roundToInt()
+                var viewport by remember(session, viewportPxWidth, viewportPxHeight) {
+                    mutableStateOf(
+                        viewportForCrop(
+                            session.initialCrop,
+                            session.image.width,
+                            session.image.height,
+                            viewportPxWidth,
+                            viewportPxHeight
+                        )
+                    )
+                }
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    Canvas(
+                        modifier = Modifier
+                            .size(viewportWidth, viewportHeight)
+                            .clipToBounds()
+                            .pointerInput(session, viewportPxWidth, viewportPxHeight) {
+                                detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                                    val current = viewport
+                                    val newZoom = (current.zoom * gestureZoom)
+                                        .coerceIn(1f, MAX_CROP_ZOOM)
+                                    val scaleChange = newZoom / current.zoom
+                                    val centerX = centroid.x - viewportPxWidth / 2f
+                                    val centerY = centroid.y - viewportPxHeight / 2f
+                                    viewport = clampViewport(
+                                        WeTypeCropViewport(
+                                            zoom = newZoom,
+                                            offsetX = current.offsetX * scaleChange +
+                                                centerX * (1f - scaleChange) + pan.x,
+                                            offsetY = current.offsetY * scaleChange +
+                                                centerY * (1f - scaleChange) + pan.y
+                                        ),
+                                        session.image.width,
+                                        session.image.height,
+                                        viewportPxWidth,
+                                        viewportPxHeight
+                                    )
+                                }
+                            }
+                    ) {
+                        val image = session.image
+                        val baseScale = max(
+                            size.width / image.width,
+                            size.height / image.height
+                        )
+                        val displayScale = baseScale * viewport.zoom
+                        val drawWidth = image.width * displayScale
+                        val drawHeight = image.height * displayScale
+                        val left = size.width / 2f + viewport.offsetX - drawWidth / 2f
+                        val top = size.height / 2f + viewport.offsetY - drawHeight / 2f
+                        drawImage(
+                            image = image,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(image.width, image.height),
+                            dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                            dstSize = IntSize(drawWidth.roundToInt(), drawHeight.roundToInt()),
+                            filterQuality = FilterQuality.Medium
+                        )
+                        val gridColor = ComposeColor.White.copy(alpha = 0.55f)
+                        val stroke = 1.dp.toPx()
+                        for (index in 1..2) {
+                            val x = size.width * index / 3f
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(x, 0f),
+                                end = Offset(x, size.height),
+                                strokeWidth = stroke
+                            )
+                            val y = size.height * index / 3f
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(0f, y),
+                                end = Offset(size.width, y),
+                                strokeWidth = stroke
+                            )
+                        }
+                        drawRect(
+                            color = ComposeColor.White.copy(alpha = 0.9f),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = stringResource(R.string.settings_background_image_crop_hint),
+                        color = ComposeColor.White.copy(alpha = 0.75f),
+                        style = MiuixTheme.textStyles.body2,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CropOverlayAction(
+                            text = stringResource(R.string.settings_background_image_crop_reset),
+                            onClick = {
+                                viewport = viewportForCrop(
+                                    WeTypeCrop.FULL,
+                                    session.image.width,
+                                    session.image.height,
+                                    viewportPxWidth,
+                                    viewportPxHeight
+                                )
+                            }
+                        )
+                        CropOverlayAction(
+                            text = stringResource(R.string.settings_background_image_crop_confirm),
+                            onClick = {
+                                onConfirm(
+                                    cropForViewport(
+                                        viewport,
+                                        session.image.width,
+                                        session.image.height,
+                                        viewportPxWidth,
+                                        viewportPxHeight
+                                    )
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropOverlayAction(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        color = ComposeColor.White,
+        style = MiuixTheme.textStyles.main,
+        modifier = Modifier
+            .clip(ContinuousRoundedRectangle(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+private fun SettingsRestartOverlay(
+    titleRes: Int,
+    onDismiss: () -> Unit,
+    onRestart: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {},
+            insideMargin = PaddingValues(0.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = stringResource(titleRes),
+                    style = MiuixTheme.textStyles.headline1,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_restart_dialog_message),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.main,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        text = stringResource(R.string.settings_restart_dialog_cancel),
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        text = stringResource(R.string.settings_restart_dialog_confirm),
+                        onClick = onRestart,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColorsPrimary()
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1149,7 +2021,12 @@ private fun PreviewSection(
     edgeHighlightIntensity: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
-    isDark: Boolean
+    isDark: Boolean,
+    backgroundImage: ImageBitmap?,
+    backgroundImageOpacity: Int,
+    backgroundImageDim: Int,
+    backgroundImageDarkDim: Int,
+    backgroundImageScaleMode: Int
 ) {
     Column(
         modifier = Modifier.padding(bottom = 16.dp)
@@ -1183,7 +2060,12 @@ private fun PreviewSection(
                         edgeHighlightIntensity = edgeHighlightIntensity,
                         lightKeyColor = lightKeyColor,
                         darkKeyColor = darkKeyColor,
-                        isDark = isDark
+                        isDark = isDark,
+                        backgroundImage = backgroundImage,
+                        backgroundImageOpacity = backgroundImageOpacity,
+                        backgroundImageDim = backgroundImageDim,
+                        backgroundImageDarkDim = backgroundImageDarkDim,
+                        backgroundImageScaleMode = backgroundImageScaleMode
                     )
                 }
             }
@@ -1204,7 +2086,12 @@ private fun PreviewCard(
     edgeHighlightIntensity: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
-    isDark: Boolean
+    isDark: Boolean,
+    backgroundImage: ImageBitmap?,
+    backgroundImageOpacity: Int,
+    backgroundImageDim: Int,
+    backgroundImageDarkDim: Int,
+    backgroundImageScaleMode: Int
 ) {
     val context = LocalContext.current
     val colorOsBlurActive = colorOsEffects?.blur == true
@@ -1295,14 +2182,51 @@ private fun PreviewCard(
                         modifier = Modifier.matchParentSize()
                     )
                 } else {
-                    Image(
-                        painter = painterResource(R.drawable.natural_texture_004),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .blur(previewBlur)
-                    )
+                    if (backgroundImage != null) {
+                        Image(
+                            bitmap = backgroundImage,
+                            contentDescription = null,
+                            contentScale = if (backgroundImageScaleMode == 1) {
+                                ContentScale.FillBounds
+                            } else {
+                                ContentScale.Crop
+                            },
+                            modifier = Modifier
+                                .matchParentSize()
+                                .alpha((backgroundImageOpacity / 255f).coerceIn(0f, 1f))
+                        )
+                        if (backgroundImageDim > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        ComposeColor.Black.copy(
+                                            alpha = backgroundImageDim / 100f
+                                        )
+                                    )
+                            )
+                        }
+                        if (isDark && backgroundImageDarkDim > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .background(
+                                        ComposeColor.Black.copy(
+                                            alpha = backgroundImageDarkDim / 100f
+                                        )
+                                    )
+                            )
+                        }
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.natural_texture_004),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .blur(previewBlur)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -2035,6 +2959,58 @@ private fun SliderPreferenceItem(
     format = { it.roundToInt().toString() },
     onValueChange = { onValueChange(it.roundToInt()) }
 )
+
+@Composable
+private fun PunctOffsetEditor(
+    symbol: String,
+    value: String,
+    onChange: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    val parts = value.split(',')
+    val x = parts.getOrNull(0)?.toFloatOrNull() ?: 0f
+    val y = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
+
+    fun formatDp(raw: Float): String {
+        val rounded = (raw * 10f).roundToInt() / 10f
+        return if (rounded > 0f) "+$rounded dp" else "$rounded dp"
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = symbol,
+                style = MiuixTheme.textStyles.headline1,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                text = stringResource(R.string.settings_punct_offset_remove),
+                onClick = onRemove
+            )
+        }
+        SliderPreferenceItem(
+            title = stringResource(R.string.settings_punct_offset_x),
+            value = x,
+            range = WeTypeSettings.MIN_PUNCT_OFFSET_DP..WeTypeSettings.MAX_PUNCT_OFFSET_DP,
+            step = 0.5f,
+            format = ::formatDp,
+            onValueChange = { newX -> onChange("$newX,$y") }
+        )
+        SliderPreferenceItem(
+            title = stringResource(R.string.settings_punct_offset_y),
+            value = y,
+            range = WeTypeSettings.MIN_PUNCT_OFFSET_DP..WeTypeSettings.MAX_PUNCT_OFFSET_DP,
+            step = 0.5f,
+            format = ::formatDp,
+            onValueChange = { newY -> onChange("$x,$newY") }
+        )
+    }
+}
 
 @Composable
 private fun SliderPreferenceItem(

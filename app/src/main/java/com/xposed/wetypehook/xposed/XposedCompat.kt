@@ -1,7 +1,9 @@
 package com.xposed.wetypehook.xposed
 
+import android.os.Environment
 import android.util.Log as AndroidLog
 import android.view.View
+import java.io.File
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Field
@@ -28,6 +30,48 @@ private data class InvokeMethodCacheKey(
     val isStatic: Boolean,
     val argumentSignature: List<String?>
 )
+
+/**
+ * 调试用分组开关：/sdcard/Android/data/com.tencent.wetype/files/hkp/gate.txt
+ * 文件不存在 -> 全部启用（正常行为）。
+ * 文件存在 -> 只有其中列出的 hook 分组会被安装（每行一个分组名，也支持 "*"）。
+ * 用于在新宿主上二分定位导致宿主崩溃的 hook 分组。
+ */
+object HookGate {
+    private const val GATE_PATH = "/sdcard/Android/data/com.tencent.wetype/files/hkp/gate.txt"
+
+    @Volatile
+    private var loaded: Set<String>? = null
+
+    private fun allowlist(): Set<String>? {
+        loaded?.let { return it }
+        synchronized(this) {
+            loaded?.let { return it }
+            val file = File(GATE_PATH)
+            val result = runCatching {
+                if (!file.exists()) null
+                else file.readLines()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() && !it.startsWith("#") }
+                    .toSet()
+            }.getOrNull()
+            loaded = result
+            AndroidLog.i("miuiime", "[gate] " + (result?.joinToString(",") ?: "all enabled"))
+            return result
+        }
+    }
+
+    /** 只在分组白名单里出现时才返回 true；没有 gate 文件时全部 true。 */
+    fun enabled(scope: String): Boolean {
+        val allow = allowlist() ?: return true
+        if (allow.contains("*")) return true
+        return allow.contains(scope)
+    }
+
+    fun rearm() {
+        loaded = null
+    }
+}
 
 object HookEnvironment {
     @Volatile
@@ -69,6 +113,9 @@ object HookEnvironment {
         currentClassLoader = classLoader
     }
 
+    /** 供不在 withHookScope 内的安装点使用（clipboard / punct）。 */
+    fun gateEnabled(scope: String): Boolean = HookGate.enabled(scope)
+
     /**
      * Kept as a source-compatible bridge while callers move to the modern lifecycle callbacks.
      * Hook registration itself still requires [attach] to have supplied the module instance.
@@ -87,6 +134,12 @@ object HookEnvironment {
     internal fun moduleOrNull(): XposedModule? = currentModule
 
     fun <T> withHookScope(scope: String, block: () -> T): T {
+        // 分组开关（调试用二分）：gate.txt 存在时只安装其中列出的分组
+        if (!HookGate.enabled(scope)) {
+            AndroidLog.i("miuiime", "[gate] skip $scope")
+            @Suppress("UNCHECKED_CAST")
+            return Unit as T
+        }
         val previous = currentScope.get()
         currentScope.set(scope.ifBlank { "global" })
         return try {

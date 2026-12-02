@@ -25,8 +25,23 @@ class HostPreferencesFileTest {
         assertEquals(mapOf(
             "light_color" to -1110125356,
             "candidate_background_corner" to 60f,
-            "disable_hot_update" to true
+            "disable_hot_update" to true,
+            "host_sync_revision" to 1789468984736L
         ), HostPreferencesFile(file).read())
+    }
+
+    @Test
+    fun readsLongValuesUsedByBackgroundImageVersion() {
+        val file = temporaryFolder.newFile("wetype_settings.xml")
+        file.writeText("""
+            <map>
+                <long name="background_image_version" value="1789468984736" />
+            </map>
+        """.trimIndent())
+        assertEquals(
+            1789468984736L,
+            HostPreferencesFile(file).read()["background_image_version"]
+        )
     }
 
     @Test

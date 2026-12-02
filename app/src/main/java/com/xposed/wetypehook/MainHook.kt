@@ -22,6 +22,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import com.xposed.wetypehook.wetype.hook.WeTypeClipboardHooks
+import com.xposed.wetypehook.wetype.hook.WeTypePunctOffsetHooks
 import com.xposed.wetypehook.wetype.hook.WeTypeResourceHooks
 import com.xposed.wetypehook.wetype.hook.WeTypeKeyboardSymbols
 import com.xposed.wetypehook.wetype.hook.WeTypeKeyboardCorners
@@ -194,6 +196,7 @@ class MainHook : XposedModule() {
         val resourcesClean = runOnMainThreadBlocking {
             WeTypeResourceHooks.prepareForHotReload()
         }
+        WeTypeClipboardHooks.prepareForHotReload()
         val mainClean = cleanupExternalState()
         if (!hostClean || !windowClean || !resourcesClean || !mainClean) {
             Log.e("Reject hot reload because target-process callbacks could not be fully cleaned")
@@ -300,6 +303,13 @@ class MainHook : XposedModule() {
             WeTypeSettings.ensureHostSnapshot(context)
             WeTypeThemeMode.install(context.classLoader, context.applicationInfo.sourceDir)
             installWeTypeHooks(sourcePackage)
+            if (HookEnvironment.gateEnabled("wetype.clipboard")) {
+                WeTypeClipboardHooks.install(context.applicationInfo.sourceDir, context.classLoader)
+            }
+            if (HookEnvironment.gateEnabled("wetype.punct")) {
+                WeTypePunctOffsetHooks.install(context.resources.displayMetrics.density)
+            }
+            WeTypeProcessRestart.register(context)
             Log.i("Success: Hook WeType with attached application class loader")
         }
         val application = runCatching {
@@ -333,7 +343,10 @@ class MainHook : XposedModule() {
         application?.let(WeTypeSettings::ensureHostSnapshot)
 
         HookEnvironment.withHookScope("wetype.activation") { hookActivationHeartbeat(sourcePackage) }
-        HookEnvironment.withHookScope("wetype.font") { hookWeTypeFont() }
+        HookEnvironment.withHookScope("wetype.font") {
+            // 字体跟随系统：默认关闭，键盘使用内置 SF Pro；开启后跳过字体替换。
+            if (!WeTypeSettings.isFollowSystemFontXposed()) hookWeTypeFont()
+        }
         HookEnvironment.withHookScope("wetype.keyboard-symbols") {
             WeTypeKeyboardSymbols.hook(::getModuleAssetManager)
         }
@@ -846,6 +859,7 @@ class MainHook : XposedModule() {
             val service = param.thisObject as? InputMethodService ?: return@hookBefore
             if (service.packageName != sourcePackage) return@hookBefore
             WeTypeSettings.ensureHostSnapshot(service)
+            WeTypeClipboardHooks.syncRetentionSetting()
             notifyActivationHeartbeat(service, sourcePackage)
         }
     }

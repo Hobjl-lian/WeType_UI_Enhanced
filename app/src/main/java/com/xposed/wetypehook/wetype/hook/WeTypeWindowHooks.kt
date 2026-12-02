@@ -31,12 +31,18 @@ import com.xposed.wetypehook.xposed.hookAfter
 import com.xposed.wetypehook.xposed.hookBefore
 import com.xposed.wetypehook.xposed.invokeMethodAs
 import com.xposed.wetypehook.xposed.loadClassOrNull
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageDrawable
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageSpec
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageStore
+import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundScaleMode
+import com.xposed.wetypehook.wetype.graphics.WeTypeCrop
 import com.xposed.wetypehook.wetype.graphics.WeTypeHyperMaterial
 import com.xposed.wetypehook.wetype.graphics.WeTypeBloomStrokeDrawable
 import com.xposed.wetypehook.wetype.graphics.WeTypeColorOsMaterial
 import com.xposed.wetypehook.wetype.graphics.WeTypeCornerRadii
 import com.xposed.wetypehook.wetype.graphics.createWeTypeContinuousRoundedPath
 import com.xposed.wetypehook.wetype.settings.GlassMaterialOverrides
+import com.xposed.wetypehook.wetype.settings.WeTypeKeyboardMetrics
 import com.xposed.wetypehook.wetype.settings.WeTypeSettings
 import java.lang.ref.WeakReference
 import java.lang.reflect.Method
@@ -45,6 +51,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 private const val WETYPE_COLLAPSED_IME_HEIGHT_THRESHOLD_PX = 2
 private const val WETYPE_FLOATING_VIEW_CLASS_PREFIX = "com.tencent.wetype.plugin.hld.float."
@@ -69,7 +76,8 @@ internal object WeTypeWindowHooks {
         val density: Float,
         val hyperMaterialEnabled: Boolean,
         val hyperMaterialAvailable: Boolean,
-        val colorOsBlurEnabled: Boolean
+        val colorOsBlurEnabled: Boolean,
+        val backgroundImage: WeTypeBackgroundImageSpec?
     )
 
     private class ContinuousCornerOutline(val cornerRadii: WeTypeCornerRadii) : ViewOutlineProvider() {
@@ -341,6 +349,7 @@ internal object WeTypeWindowHooks {
             when (stage) {
                 "onStartInputView" -> {
                     state.computedVisibleImeHeightPx = null
+                    preloadBackgroundImage(inputMethodService)
                 }
                 "onWindowShown" -> {
                     if (!state.windowVisible) prepareBackgroundShow(state)
@@ -685,6 +694,7 @@ internal object WeTypeWindowHooks {
 
         applyBackgroundSurface(decorGroup, context, state, cornerRadii, bounds.top, backgroundHeight)
         updateColorOsNavigationAppearance(window, state)
+        WeTypeKeyboardMetrics.record(context, decorGroup.width, backgroundHeight)
     }
 
     private fun updateColorOsNavigationAppearance(window: Window, state: WeTypeWindowState) {
@@ -789,7 +799,8 @@ internal object WeTypeWindowHooks {
             hyperMaterialAvailable = if (isColorOs) false else if (state.backgroundStyleDirty || state.backgroundStyle == null) {
                 WeTypeHyperMaterial.isAvailable(context)
             } else checkNotNull(state.backgroundStyle).hyperMaterialAvailable,
-            colorOsBlurEnabled = useColorOsMaterial && state.colorOsEffects.blur
+            colorOsBlurEnabled = useColorOsMaterial && state.colorOsEffects.blur,
+            backgroundImage = buildBackgroundImageSpec(settings)
         )
         val viewRoot = if (state.backgroundStyleDirty || carrier.background == null) {
             runCatching { carrier.invokeMethodAs<Any>("getViewRootImpl") }.getOrNull()
@@ -843,6 +854,38 @@ internal object WeTypeWindowHooks {
         if (view is ViewGroup) {
             for (index in 0 until view.childCount) invalidateColorOsKeys(view.getChildAt(index))
         }
+    }
+
+    private fun buildBackgroundImageSpec(
+        settings: WeTypeSettings.Snapshot
+    ): WeTypeBackgroundImageSpec? {
+        if (!settings.backgroundImageEnabled || settings.hyperMaterialEnabled ||
+            settings.backgroundImagePath.isEmpty()
+        ) return null
+        return WeTypeBackgroundImageSpec(
+            path = settings.backgroundImagePath,
+            version = settings.backgroundImageVersion,
+            crop = WeTypeCrop.parse(settings.backgroundImageCrop),
+            opacity = settings.backgroundImageOpacity,
+            blur = settings.backgroundImageBlur,
+            dim = settings.backgroundImageDim,
+            darkDim = settings.backgroundImageDarkDim,
+            scaleMode = WeTypeBackgroundScaleMode.fromValue(settings.backgroundImageScaleMode)
+        )
+    }
+
+    /** 在键盘显示前把上次落盘的模糊结果预热到内存，减少首次绘制等待。 */
+    private fun preloadBackgroundImage(inputMethodService: Any) {
+        val context = inputMethodService as? Context ?: return
+        val spec = buildBackgroundImageSpec(WeTypeSettings.readSnapshotXposed()) ?: return
+        val width = context.resources.displayMetrics.widthPixels
+        if (width <= 0) return
+        WeTypeBackgroundImageStore.preload(
+            context,
+            spec,
+            width,
+            context.resources.displayMetrics.density
+        )
     }
 
     private fun restoreInactiveBackgroundGeometry(state: WeTypeWindowState) {
@@ -995,8 +1038,58 @@ internal object WeTypeWindowHooks {
         val (color, blurRadius, edgeHighlightEnabled, edgeHighlightIntensity, cornerRadii) = style
         val tintDrawable = createTintDrawable(color, cornerRadii)
         val blurDrawable = createInternalBackgroundBlurDrawable(targetView, blurRadius, cornerRadii)
+        val imageSpec = style.backgroundImage
+        val systemBlurDrawable = blurDrawable
+        // 图片完全不透明时，图片会盖住系统取景模糊；图片就绪后把模糊半径归零，
+        // 省掉每帧的全屏 backdrop blur。图片未就绪时先保留，避免首帧透出清晰 App 内容。
+        val disableBackdropBlur: (() -> Unit)? =
+            if (imageSpec != null && imageSpec.opacity == 255 && systemBlurDrawable != null) {
+                {
+                    runCatching {
+                        systemBlurDrawable.javaClass
+                            .getMethod("setBlurRadius", Int::class.javaPrimitiveType)
+                            .invoke(systemBlurDrawable, 0)
+                        systemBlurDrawable.invalidateSelf()
+                    }
+                }
+            } else {
+                null
+            }
+        val imageDrawable = imageSpec?.let { spec ->
+            WeTypeBackgroundImageDrawable(context, spec, disableBackdropBlur)
+        }
+        val imageDimDrawable = style.backgroundImage
+            ?.takeIf { it.dim > 0 }
+            ?.let { spec ->
+                ColorDrawable(
+                    Color.argb(
+                        (spec.dim.coerceIn(0, 100) * 255f / 100f).roundToInt(),
+                        0,
+                        0,
+                        0
+                    )
+                )
+            }
+        val darkDimDrawable = style.backgroundImage
+            ?.takeIf {
+                style.nightMode == Configuration.UI_MODE_NIGHT_YES && it.darkDim > 0
+            }
+            ?.let { spec ->
+                ColorDrawable(
+                    Color.argb(
+                        (spec.darkDim.coerceIn(0, 100) * 255f / 100f).roundToInt(),
+                        0,
+                        0,
+                        0
+                    )
+                )
+            }
         val layers = buildList {
+            // 系统背景模糊只负责采样窗口后面的 App；图片层放在它上面、tint 下面。
             blurDrawable?.also(::add)
+            imageDrawable?.also(::add)
+            imageDimDrawable?.also(::add)
+            darkDimDrawable?.also(::add)
             add(tintDrawable)
             if (edgeHighlightEnabled) {
                 add(
