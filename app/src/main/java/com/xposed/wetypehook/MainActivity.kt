@@ -566,8 +566,8 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         backgroundImageDim = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_DIM,
         backgroundImageDarkDim = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_DARK_DIM,
         backgroundImageScaleMode = WeTypeSettings.DEFAULT_BACKGROUND_IMAGE_SCALE_MODE,
-        punctOffsets = emptyMap(),
-        followSystemFont = WeTypeSettings.DEFAULT_FOLLOW_SYSTEM_FONT
+        followSystemFont = WeTypeSettings.DEFAULT_FOLLOW_SYSTEM_FONT,
+        fontWeight = WeTypeSettings.DEFAULT_FONT_WEIGHT
     )
 
     companion object {
@@ -645,10 +645,6 @@ private fun WeTypeSettingsScreen(
     var launcherIconHidden by remember(hostActivity) { mutableStateOf<Boolean?>(null) }
     var launcherIconRequestCode by remember(hostActivity) { mutableStateOf<Int?>(null) }
     var restartDialogTitleRes by remember { mutableStateOf<Int?>(null) }
-    val punctOffsets = remember {
-        mutableStateMapOf<String, String>().apply { putAll(profiles.light.punctOffsets) }
-    }
-    var newPunctSymbol by rememberSaveable { mutableStateOf("") }
 
     fun requestLauncherIcon(hidden: Boolean? = null) {
         if (launcherIconRequestCode != null) return
@@ -704,6 +700,9 @@ private fun WeTypeSettingsScreen(
     }
     var followSystemFont by rememberSaveable {
         mutableStateOf(profiles.light.followSystemFont)
+    }
+    var fontWeight by rememberSaveable {
+        mutableIntStateOf(profiles.light.fontWeight)
     }
     var backgroundImageEnabled by rememberSaveable {
         mutableStateOf(profiles.light.backgroundImageEnabled)
@@ -939,8 +938,8 @@ private fun WeTypeSettingsScreen(
             backgroundImageDim = backgroundImageDim,
             backgroundImageDarkDim = backgroundImageDarkDim,
             backgroundImageScaleMode = backgroundImageScaleMode,
-            punctOffsets = punctOffsets.toMap(),
-            followSystemFont = followSystemFont
+            followSystemFont = followSystemFont,
+            fontWeight = fontWeight
         )
         return WeTypeSettings.save(
             context = preferencesContext,
@@ -1318,10 +1317,10 @@ private fun WeTypeSettingsScreen(
                 }
             }
 
-            // 字体与标点分组
+            // 字体分组
             item {
                 SmallTitle(
-                    text = stringResource(R.string.settings_group_font_punct)
+                    text = stringResource(R.string.settings_group_font)
                 )
                 Card(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -1335,55 +1334,25 @@ private fun WeTypeSettingsScreen(
                             onCheckedChange = { followSystemFont = it }
                         )
                         HorizontalDivider()
-                        BasicComponent(
-                            title = stringResource(R.string.settings_punct_offset_title),
-                            summary = stringResource(R.string.settings_punct_offset_desc)
-                        )
-                        HorizontalDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextField(
-                                value = newPunctSymbol,
-                                onValueChange = { input -> newPunctSymbol = input.take(1) },
-                                label = stringResource(R.string.settings_punct_offset_add_hint),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            TextButton(
-                                text = stringResource(R.string.settings_punct_offset_add),
-                                enabled = newPunctSymbol.isNotEmpty() &&
-                                    !punctOffsets.containsKey(newPunctSymbol),
-                                onClick = {
-                                    if (newPunctSymbol.isNotEmpty()) {
-                                        punctOffsets[newPunctSymbol] = "0.0,0.0"
-                                        newPunctSymbol = ""
-                                    }
+                        SliderPreferenceItem(
+                            title = stringResource(R.string.settings_font_weight_title),
+                            value = fontWeight.toFloat(),
+                            range = WeTypeSettings.MIN_FONT_WEIGHT.toFloat()..WeTypeSettings.MAX_FONT_WEIGHT.toFloat(),
+                            step = 50f,
+                            enabled = !followSystemFont,
+                            format = { raw ->
+                                val w = raw.roundToInt()
+                                val label = when {
+                                    w <= 350 -> "细"
+                                    w <= 425 -> "标准"
+                                    w <= 525 -> "中等"
+                                    w <= 625 -> "半粗"
+                                    else -> "粗体"
                                 }
-                            )
-                        }
-                        if (punctOffsets.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.settings_punct_offset_empty),
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                style = MiuixTheme.textStyles.body2,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                            )
-                        } else {
-                            punctOffsets.keys.sorted().forEach { symbol ->
-                                HorizontalDivider()
-                                PunctOffsetEditor(
-                                    symbol = symbol,
-                                    value = punctOffsets[symbol] ?: "0.0,0.0",
-                                    onChange = { punctOffsets[symbol] = it },
-                                    onRemove = { punctOffsets.remove(symbol) }
-                                )
-                            }
-                        }
+                                "$w · $label"
+                            },
+                            onValueChange = { fontWeight = it.roundToInt() }
+                        )
                     }
                 }
             }
@@ -2970,58 +2939,6 @@ private fun SliderPreferenceItem(
     format = { it.roundToInt().toString() },
     onValueChange = { onValueChange(it.roundToInt()) }
 )
-
-@Composable
-private fun PunctOffsetEditor(
-    symbol: String,
-    value: String,
-    onChange: (String) -> Unit,
-    onRemove: () -> Unit
-) {
-    val parts = value.split(',')
-    val x = parts.getOrNull(0)?.toFloatOrNull() ?: 0f
-    val y = parts.getOrNull(1)?.toFloatOrNull() ?: 0f
-
-    fun formatDp(raw: Float): String {
-        val rounded = (raw * 10f).roundToInt() / 10f
-        return if (rounded > 0f) "+$rounded dp" else "$rounded dp"
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = symbol,
-                style = MiuixTheme.textStyles.headline1,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                text = stringResource(R.string.settings_punct_offset_remove),
-                onClick = onRemove
-            )
-        }
-        SliderPreferenceItem(
-            title = stringResource(R.string.settings_punct_offset_x),
-            value = x,
-            range = WeTypeSettings.MIN_PUNCT_OFFSET_DP..WeTypeSettings.MAX_PUNCT_OFFSET_DP,
-            step = 0.5f,
-            format = ::formatDp,
-            onValueChange = { newX -> onChange("$newX,$y") }
-        )
-        SliderPreferenceItem(
-            title = stringResource(R.string.settings_punct_offset_y),
-            value = y,
-            range = WeTypeSettings.MIN_PUNCT_OFFSET_DP..WeTypeSettings.MAX_PUNCT_OFFSET_DP,
-            step = 0.5f,
-            format = ::formatDp,
-            onValueChange = { newY -> onChange("$x,$newY") }
-        )
-    }
-}
 
 @Composable
 private fun SliderPreferenceItem(

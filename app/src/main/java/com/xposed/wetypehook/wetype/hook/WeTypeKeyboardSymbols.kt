@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import com.xposed.wetypehook.wetype.graphics.SfSymbols
+import com.xposed.wetypehook.wetype.settings.WeTypeSettings
 import com.xposed.wetypehook.xposed.HookEnvironment
 import com.xposed.wetypehook.xposed.Log
 import com.xposed.wetypehook.xposed.hookAfter
@@ -170,10 +171,14 @@ internal object WeTypeKeyboardSymbols {
                     val assets = runCatching(getModuleAssets).getOrNull()
                         ?: return@registerHook chain.proceed()
                     if (selection == WeTypeKeyAppearance.FontOnly) {
-                        if (runCatching { access.drawDotComma(canvas, assets, button, hostResources.assets) }.getOrDefault(false)) {
+                        if (WeTypeSettings.isFollowSystemFontXposed()) {
+                            return@registerHook chain.proceed()
+                        }
+                        val fontWeight = WeTypeSettings.getFontWeightXposed()
+                        if (runCatching { access.drawDotComma(canvas, assets, button, hostResources.assets, fontWeight) }.getOrDefault(false)) {
                             return@registerHook null
                         }
-                        val font = SfSymbols.getTypeface(assets, hostAssets = hostResources.assets)
+                        val font = SfSymbols.getTypeface(assets, weight = fontWeight, hostAssets = hostResources.assets)
                             ?: return@registerHook chain.proceed()
                         val previous = paintFields.mapNotNull { field ->
                             (field.get(chain.thisObject) as? Paint)?.let { paint ->
@@ -289,7 +294,7 @@ internal object WeTypeKeyboardSymbols {
         }
 
         @Synchronized
-        fun drawDotComma(canvas: Canvas, assets: AssetManager, button: Any, hostAssets: AssetManager): Boolean {
+        fun drawDotComma(canvas: Canvas, assets: AssetManager, button: Any, hostAssets: AssetManager, fontWeight: Int = 400): Boolean {
             if (drawerType.invoke(button) != "dotComma") return false
             val main = mainText.invoke(button) as String
             val hint = floatText.invoke(button) as String
@@ -299,7 +304,7 @@ internal object WeTypeKeyboardSymbols {
             val hintSize = (floatTextSize.invoke(button) as Int).toFloat()
             if (rect.isEmpty || mainSize <= 0f || hintSize <= 0f) return false
             val paint = dotCommaPaint
-            paint.typeface = SfSymbols.getTypeface(assets, hostAssets = hostAssets) ?: return false
+            paint.typeface = SfSymbols.getTypeface(assets, weight = fontWeight, hostAssets = hostAssets) ?: return false
             paint.textSize = mainSize
             paint.getTextBounds(main, 0, main.length, mainInk)
             val mainMetrics = paint.fontMetrics
@@ -352,12 +357,14 @@ internal object WeTypeKeyboardSymbols {
                         else -> 19f
                     }
                     val size = symbolReferenceHeight(button, appearance.name, rect.height()) * referenceSize / 43f * 0.85f
+                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400 else WeTypeSettings.getFontWeightXposed()
                     SfSymbols.drawSymbol(canvas, assets, appearance.name, bounds,
-                        size, color, weight = 400, fitFraction = 1f, hostAssets = hostAssets)
+                        size, color, weight = fontWeight, fitFraction = 1f, hostAssets = hostAssets)
                 }
                 is WeTypeKeyAppearance.Text -> {
                     val size = rect.height() * 18f / 43f
-                    SfSymbols.drawText(canvas, assets, appearance.value, bounds, size, color, hostAssets = hostAssets)
+                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400 else WeTypeSettings.getFontWeightXposed()
+                    SfSymbols.drawText(canvas, assets, appearance.value, bounds, size, color, weight = fontWeight, hostAssets = hostAssets)
                 }
                 WeTypeKeyAppearance.Empty -> true
                 WeTypeKeyAppearance.FontOnly -> false

@@ -137,9 +137,11 @@ internal object WeTypeResourceHooks {
                 String::class.java
             ).hookBefore { param ->
                 if (param[1] != fontAsset) return@hookBefore
+                if (WeTypeSettings.isFollowSystemFontXposed()) return@hookBefore
                 val hostAssets = param[0] as? AssetManager ?: return@hookBefore
+                val weight = WeTypeSettings.getFontWeightXposed()
                 runCatching {
-                    SfSymbols.getTypeface(getModuleAssetManager(), hostAssets = hostAssets)
+                    SfSymbols.getTypeface(getModuleAssetManager(), weight = weight, hostAssets = hostAssets)
                 }.getOrNull()?.let { param.result = it }
             }
             Log.i("Success: Hook SF Pro with host WeType font fallback")

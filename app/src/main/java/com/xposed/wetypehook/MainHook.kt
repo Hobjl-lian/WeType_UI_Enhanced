@@ -23,7 +23,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import com.xposed.wetypehook.wetype.hook.WeTypeClipboardHooks
-import com.xposed.wetypehook.wetype.hook.WeTypePunctOffsetHooks
 import com.xposed.wetypehook.wetype.hook.WeTypeResourceHooks
 import com.xposed.wetypehook.wetype.hook.WeTypeKeyboardSymbols
 import com.xposed.wetypehook.wetype.hook.WeTypeKeyboardCorners
@@ -98,8 +97,6 @@ class MainHook : XposedModule() {
         "com.xiaomi.type"
     )
     private val installedHookTokens = ConcurrentHashMap.newKeySet<String>()
-    @Volatile
-    private var cachedWeTypeMajorVersion = -1
     private val imeInputFramesByDecor = WeakHashMap<View, WeakReference<ViewGroup>>()
     private val miuiBottomInsetCompensations = WeakHashMap<ViewGroup, MiuiBottomInsetCompensation>()
     private val adjustedImeContentViews = WeakHashMap<ViewGroup, WeakReference<View>>()
@@ -308,9 +305,6 @@ class MainHook : XposedModule() {
             if (HookEnvironment.gateEnabled("wetype.clipboard")) {
                 WeTypeClipboardHooks.install(context.applicationInfo.sourceDir, context.classLoader)
             }
-            if (HookEnvironment.gateEnabled("wetype.punct")) {
-                WeTypePunctOffsetHooks.install(context.resources.displayMetrics.density)
-            }
             WeTypeProcessRestart.register(context)
             Log.i("Success: Hook WeType with attached application class loader")
         }
@@ -343,10 +337,6 @@ class MainHook : XposedModule() {
                 .invoke(null) as? Context
         }.getOrNull()
         application?.let(WeTypeSettings::ensureHostSnapshot)
-        // WeType 4.x 的自绘键盘把图标与文字排版下沉到 libwxhld 原生引擎，
-        // 1.29 的 SF Symbols / native-text-spacing hook 会把原生状态改坏，
-        // 表现为 :hld 进程反复 SIGSEGV、键盘弹出即收起。4.x 上跳过这一组。
-        val hostMajorVersion = weTypeMajorVersion()
 
         HookEnvironment.withHookScope("wetype.activation") { hookActivationHeartbeat(sourcePackage) }
         HookEnvironment.withHookScope("wetype.font") {
@@ -354,25 +344,13 @@ class MainHook : XposedModule() {
             if (!WeTypeSettings.isFollowSystemFontXposed()) hookWeTypeFont()
         }
         HookEnvironment.withHookScope("wetype.keyboard-symbols") {
-            if (hostMajorVersion >= 4) {
-                Log.i("Skip WeType keyboard symbols on host WeType $hostMajorVersion.x")
-            } else {
-                WeTypeKeyboardSymbols.hook(::getModuleAssetManager)
-            }
+            WeTypeKeyboardSymbols.hook(::getModuleAssetManager)
         }
         HookEnvironment.withHookScope("wetype.colors") { hookWeTypeTransparentColors() }
         HookEnvironment.withHookScope("wetype.overlay-underlay") { WeTypeWindowHooks.hookTransparentOverlayUnderlay() }
         HookEnvironment.withHookScope("wetype.self-draw-colors") { hookWeTypeSelfDrawKeyColors() }
         HookEnvironment.withHookScope("wetype.key-corner") { hookWeTypeKeyboardKeyCorner() }
-        HookEnvironment.withHookScope("wetype.key-smooth-corner") {
-            // 4.x 上「按键圆角」与「平滑圆角」同时改写同一套自绘圆角，
-            // 会触发 libwxhld 原生崩溃；保留按键圆角，跳过平滑圆角。
-            if (hostMajorVersion >= 4) {
-                Log.i("Skip WeType continuous key corners on host WeType $hostMajorVersion.x")
-            } else {
-                WeTypeKeyboardCorners.hook()
-            }
-        }
+        HookEnvironment.withHookScope("wetype.key-smooth-corner") { WeTypeKeyboardCorners.hook() }
         HookEnvironment.withHookScope("wetype.candidate-text") { hookWeTypeCandidateSpecialTextColor() }
         HookEnvironment.withHookScope("wetype.candidate-alpha") { hookWeTypeCandidateBackgroundAlpha() }
         HookEnvironment.withHookScope("wetype.candidate-margin") { hookWeTypeCandidateBackgroundLeftMargin() }
@@ -430,29 +408,6 @@ class MainHook : XposedModule() {
             Class.forName(INPUT_METHOD_BOTTOM_MANAGER, true, classLoader)
         }.isSuccess
 
-    /** WeType 主版本号；用于避开 4.x 上与宿主原生渲染/布局冲突的 hook。 */
-    private fun weTypeMajorVersion(): Int {
-        cachedWeTypeMajorVersion.takeIf { it >= 0 }?.let { return it }
-        val versionName = runCatching {
-            val application = Class.forName("android.app.ActivityThread")
-                .getDeclaredMethod("currentApplication")
-                .invoke(null) as? Context
-            // loadDex 阶段 Application 可能还未 attach，退回系统上下文查询包信息。
-            val context = application ?: run {
-                val thread = Class.forName("android.app.ActivityThread")
-                    .getDeclaredMethod("currentActivityThread")
-                    .invoke(null)
-                thread?.javaClass?.getMethod("getSystemContext")?.invoke(thread) as? Context
-            }
-            context?.packageManager
-                ?.getPackageInfo(WETYPE_PACKAGE, 0)
-                ?.versionName
-        }.getOrNull()
-        val major = versionName?.substringBefore('.')?.toIntOrNull() ?: 0
-        cachedWeTypeMajorVersion = major
-        return major
-    }
-
     private fun installBottomManagerHooks(classLoader: ClassLoader, packageName: String) {
         val isNonCustomize = packageName !in miuiImeList
         hookDeleteNotSupportIme(
@@ -467,13 +422,7 @@ class MainHook : XposedModule() {
         if (isNonCustomize) {
             hookSIsImeSupport(bottomManagerClass)
             hookIsXiaoAiEnable(bottomManagerClass)
-            if (packageName == WETYPE_PACKAGE && weTypeMajorVersion() >= 4) {
-                // WeType 4.x 已经自己处理全屏 inset；补偿逻辑会在测量与
-                // dispatchApplyInsets 之间反复改写 padding，造成键盘收起/弹出的抖动。
-                Log.i("Skip MIUI bottom inset compensation on WeType 4.x")
-            } else {
-                hookMiuiBottomInsetCompatibility(bottomManagerClass)
-            }
+            hookMiuiBottomInsetCompatibility(bottomManagerClass)
         }
         hookSupportImeList(bottomManagerClass)
         if (packageName == WETYPE_PACKAGE) hookMiuiClipboardMaterial(bottomManagerClass)

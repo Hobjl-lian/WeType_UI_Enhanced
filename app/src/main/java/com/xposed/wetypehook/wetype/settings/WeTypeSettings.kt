@@ -55,10 +55,10 @@ object WeTypeSettings {
     private const val KEY_BACKGROUND_IMAGE_DIM = "background_image_dim"
     private const val KEY_BACKGROUND_IMAGE_DARK_DIM = "background_image_dark_dim"
     private const val KEY_BACKGROUND_IMAGE_SCALE_MODE = "background_image_scale_mode"
-    /** 逐符号标点偏移：键为 punct_offset_<符号>，值为 "x,y"（dp，可为小数）。 */
-    private const val PUNCT_OFFSET_KEY_PREFIX = "punct_offset_"
     /** 字体跟随系统：关闭时键盘文字用内置 SF Pro（iOS 原生字形），开启时沿用宿主/系统字体。 */
     private const val KEY_FOLLOW_SYSTEM_FONT = "follow_system_font"
+    /** 内置 SF Pro 字体粗细（字重 wght 轴，300~700，默认 400 标准）。 */
+    private const val KEY_FONT_WEIGHT = "font_weight"
     const val DEFAULT_LIGHT_COLOR = 0xBDD4D4D4.toInt()
     const val DEFAULT_DARK_COLOR = 0x40000000
     const val DEFAULT_HYPER_MATERIAL_ENABLED = false
@@ -92,9 +92,10 @@ object WeTypeSettings {
     const val DEFAULT_BACKGROUND_IMAGE_DIM = 0
     const val DEFAULT_BACKGROUND_IMAGE_DARK_DIM = 25
     const val DEFAULT_BACKGROUND_IMAGE_SCALE_MODE = 0
-    const val MIN_PUNCT_OFFSET_DP = -10f
-    const val MAX_PUNCT_OFFSET_DP = 10f
     const val DEFAULT_FOLLOW_SYSTEM_FONT = false
+    const val MIN_FONT_WEIGHT = 300
+    const val MAX_FONT_WEIGHT = 700
+    const val DEFAULT_FONT_WEIGHT = 400
 
     private val legacyKeyColorDefaults = mapOf(
         LIGHT_KEY_COLOR_GROUP_ID to 0xFFfcfcfe.toInt(),
@@ -142,11 +143,10 @@ object WeTypeSettings {
         val backgroundImageDim: Int,
         val backgroundImageDarkDim: Int,
         val backgroundImageScaleMode: Int,
-        /** 符号（单字符）到 "x,y" 偏移（dp）。 */
-        val punctOffsets: Map<String, String>,
         val glassOverrides: GlassMaterialOverrides = GlassMaterialOverrides(),
         val followingColors: Set<String> = emptySet(),
-        val followSystemFont: Boolean = DEFAULT_FOLLOW_SYSTEM_FONT
+        val followSystemFont: Boolean = DEFAULT_FOLLOW_SYSTEM_FONT,
+        val fontWeight: Int = DEFAULT_FONT_WEIGHT
     )
 
     data class Profiles(
@@ -364,9 +364,9 @@ object WeTypeSettings {
 
     fun getBackgroundImageScaleModeXposed(): Int = readSnapshotXposed().backgroundImageScaleMode
 
-    fun getPunctOffsetsXposed(): Map<String, String> = readSnapshotXposed().punctOffsets
-
     fun isFollowSystemFontXposed(): Boolean = readSnapshotXposed().followSystemFont
+
+    fun getFontWeightXposed(): Int = readSnapshotXposed().fontWeight.coerceIn(MIN_FONT_WEIGHT, MAX_FONT_WEIGHT)
 
     fun getAppearanceColorXposed(groupId: String, resources: Resources? = null): Int =
         readSnapshotXposed(resources).appearanceColors[groupId]
@@ -427,12 +427,6 @@ object WeTypeSettings {
                 is String -> editor.putString(key, value)
             }
         }
-        // 清理用户已删除的逐符号偏移，避免旧键残留。
-        val punctKeys = profiles.light.punctOffsets.keys
-            .mapTo(mutableSetOf()) { "$PUNCT_OFFSET_KEY_PREFIX$it" }
-        preferences.all.keys
-            .filter { it.startsWith(PUNCT_OFFSET_KEY_PREFIX) && it !in punctKeys }
-            .forEach { editor.remove(it) }
         // A fresh token forces a disk write even if another process changed the file
         // while this process still has the same values in its SharedPreferences cache.
         editor.putString(KEY_WRITE_TOKEN, UUID.randomUUID().toString())
@@ -499,9 +493,7 @@ object WeTypeSettings {
         put(KEY_BACKGROUND_IMAGE_DARK_DIM, global.backgroundImageDarkDim)
         put(KEY_BACKGROUND_IMAGE_SCALE_MODE, global.backgroundImageScaleMode)
         put(KEY_FOLLOW_SYSTEM_FONT, global.followSystemFont)
-        global.punctOffsets.forEach { (symbol, value) ->
-            put("$PUNCT_OFFSET_KEY_PREFIX$symbol", value)
-        }
+        put(KEY_FONT_WEIGHT, global.fontWeight)
     }
 
     internal fun Map<String, Any>.toProfiles(): Profiles {
@@ -610,19 +602,11 @@ object WeTypeSettings {
                 KEY_BACKGROUND_IMAGE_SCALE_MODE,
                 DEFAULT_BACKGROUND_IMAGE_SCALE_MODE
             ).coerceIn(0, 1),
-            punctOffsets = entries
-                .filter { (key, value) ->
-                    key.startsWith(PUNCT_OFFSET_KEY_PREFIX) &&
-                        key.removePrefix(PUNCT_OFFSET_KEY_PREFIX).length == 1 &&
-                        value is String
-                }
-                .associate { (key, value) ->
-                    key.removePrefix(PUNCT_OFFSET_KEY_PREFIX) to (value as String)
-                },
             glassOverrides = GlassMaterialOverrides.read(this),
             followingColors = if (legacy) emptySet() else getString(KEY_FOLLOWING_COLORS, "")
                 .split(',').toSet(),
-            followSystemFont = getBoolean(KEY_FOLLOW_SYSTEM_FONT, DEFAULT_FOLLOW_SYSTEM_FONT)
+            followSystemFont = getBoolean(KEY_FOLLOW_SYSTEM_FONT, DEFAULT_FOLLOW_SYSTEM_FONT),
+            fontWeight = getInt(KEY_FONT_WEIGHT, DEFAULT_FONT_WEIGHT).coerceIn(MIN_FONT_WEIGHT, MAX_FONT_WEIGHT)
         ).normalized()
     }
 
@@ -661,20 +645,8 @@ object WeTypeSettings {
         backgroundImageDim = backgroundImageDim.coerceIn(0, 100),
         backgroundImageDarkDim = backgroundImageDarkDim.coerceIn(0, 100),
         backgroundImageScaleMode = backgroundImageScaleMode.coerceIn(0, 1),
-        punctOffsets = punctOffsets
-            .filterKeys { it.length == 1 }
-            .mapValues { (_, value) -> normalizePunctOffset(value) }
-            .filterValues { it != "0.0,0.0" }
+        fontWeight = fontWeight.coerceIn(MIN_FONT_WEIGHT, MAX_FONT_WEIGHT)
     )
-
-    /** 把 "x,y" 归一化为 ±MAX_PUNCT_OFFSET_DP 范围内、保留一位小数的文本。 */
-    private fun normalizePunctOffset(value: String): String {
-        val parts = value.split(',')
-        fun clamp(raw: String?): Float =
-            (raw?.toFloatOrNull() ?: 0f).coerceIn(MIN_PUNCT_OFFSET_DP, MAX_PUNCT_OFFSET_DP)
-        fun format(raw: Float): String = ((raw * 10f).roundToInt() / 10.0).toString()
-        return "${format(clamp(parts.getOrNull(0)))},${format(clamp(parts.getOrNull(1)))}"
-    }
 
     private fun migrateLegacyKeyOpacity(
         group: WeTypeAppearanceColorGroup,
@@ -689,13 +661,14 @@ object WeTypeSettings {
 
     /** 不分浅色/深色的全局键，读取时合并进两套外观方案。 */
     private fun isGlobalSettingKey(key: String): Boolean =
-        key.startsWith(PUNCT_OFFSET_KEY_PREFIX) || key == KEY_CLIPBOARD_CROSS_DEVICE ||
+        key == KEY_CLIPBOARD_CROSS_DEVICE ||
             key == KEY_CLIPBOARD_UNLIMITED_RETENTION || key == KEY_CLIPBOARD_UNLIMITED_TEXT_LENGTH ||
             key == KEY_BACKGROUND_IMAGE_ENABLED || key == KEY_BACKGROUND_IMAGE_PATH ||
             key == KEY_BACKGROUND_IMAGE_VERSION || key == KEY_BACKGROUND_IMAGE_CROP ||
             key == KEY_BACKGROUND_IMAGE_OPACITY || key == KEY_BACKGROUND_IMAGE_BLUR ||
             key == KEY_BACKGROUND_IMAGE_DIM || key == KEY_BACKGROUND_IMAGE_DARK_DIM ||
-            key == KEY_BACKGROUND_IMAGE_SCALE_MODE || key == KEY_FOLLOW_SYSTEM_FONT
+            key == KEY_BACKGROUND_IMAGE_SCALE_MODE || key == KEY_FOLLOW_SYSTEM_FONT ||
+            key == KEY_FONT_WEIGHT
 
     private fun Map<String, Any>.getLong(key: String, default: Long): Long =
         (this[key] as? Long) ?: (this[key] as? Int)?.toLong() ?: default
@@ -732,8 +705,8 @@ object WeTypeSettings {
         backgroundImageDim = DEFAULT_BACKGROUND_IMAGE_DIM,
         backgroundImageDarkDim = DEFAULT_BACKGROUND_IMAGE_DARK_DIM,
         backgroundImageScaleMode = DEFAULT_BACKGROUND_IMAGE_SCALE_MODE,
-        punctOffsets = emptyMap(),
-        followSystemFont = DEFAULT_FOLLOW_SYSTEM_FONT
+        followSystemFont = DEFAULT_FOLLOW_SYSTEM_FONT,
+        fontWeight = DEFAULT_FONT_WEIGHT
     )
 
     fun defaultProfiles(): Profiles = Profiles(defaultSnapshot(false), defaultSnapshot(true))
