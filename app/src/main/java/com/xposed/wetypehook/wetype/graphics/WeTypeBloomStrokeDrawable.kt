@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.RenderNode
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import com.xposed.wetypehook.wetype.settings.WeTypeSettings
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -59,17 +60,22 @@ internal class WeTypeBloomStrokeDrawable(
     private var surfaceColor: Int,
     private var intensityScale: Float = 1f,
     private val darkMode: Boolean = context.resources.configuration.uiMode and
-        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
+    private var highlightStyle: Int = WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
 ) : Drawable() {
     private val contentPath = Path()
     private val renderedShadows = mutableListOf<RenderedShadow>()
+    private val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private var hardwareLayer: RenderNode? = null
 
     private var drawableAlpha = 255
     private var activeColorFilter: ColorFilter? = null
 
     override fun draw(canvas: Canvas) {
-        if (contentPath.isEmpty || renderedShadows.none { it.paint.alpha != 0 }) return
+        val hasHairline = highlightStyle == WeTypeSettings.EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS && hairlinePaint.alpha != 0
+        if (contentPath.isEmpty || (renderedShadows.none { it.paint.alpha != 0 } && !hasHairline)) return
         if (!canvas.isHardwareAccelerated) {
             drawShadows(canvas)
             return
@@ -105,6 +111,13 @@ internal class WeTypeBloomStrokeDrawable(
             canvas.drawPath(shadow.path, shadow.paint)
             canvas.restoreToCount(saveCount)
         }
+        // 清透玻璃风格：在紧贴边缘处画一条极细发丝轮廓线，替代向内发脏的宽黑影。
+        if (highlightStyle == WeTypeSettings.EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS && hairlinePaint.alpha != 0) {
+            val saveCount = canvas.save()
+            canvas.clipPath(contentPath)
+            canvas.drawPath(contentPath, hairlinePaint)
+            canvas.restoreToCount(saveCount)
+        }
     }
 
     override fun setAlpha(alpha: Int) {
@@ -114,20 +127,47 @@ internal class WeTypeBloomStrokeDrawable(
         updateShadowColors()
     }
 
-    fun updateStyle(surfaceColor: Int, intensityScale: Float) {
-        if (this.surfaceColor == surfaceColor && this.intensityScale == intensityScale) return
+    fun updateStyle(
+        surfaceColor: Int,
+        intensityScale: Float,
+        highlightStyle: Int = this.highlightStyle
+    ) {
+        val styleChanged = this.highlightStyle != highlightStyle
+        if (this.surfaceColor == surfaceColor && this.intensityScale == intensityScale && !styleChanged) return
         this.surfaceColor = surfaceColor
         this.intensityScale = intensityScale
-        updateShadowColors()
+        this.highlightStyle = highlightStyle
+        if (styleChanged && !bounds.isEmpty) {
+            rebuild(bounds)
+            invalidateSelf()
+        } else {
+            updateShadowColors()
+        }
     }
 
     private fun shadowAlphaScale(): Float = surfaceAlphaScale(surfaceColor) *
         (drawableAlpha / 255f) * intensityScale.coerceAtLeast(0f) *
         if (darkMode) DARK_MODE_ALPHA_SCALE else 1f
 
+    private fun updateHairlinePaint(): Boolean {
+        val targetWidth = dp(HAIRLINE_WIDTH_DP)
+        val baseColor = if (darkMode) HAIRLINE_COLOR_DARK else HAIRLINE_COLOR_LIGHT
+        val hairlineScale = (drawableAlpha / 255f) * intensityScale.coerceIn(0f, 1.4f)
+        val targetColor = if (highlightStyle == WeTypeSettings.EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS) {
+            scaleColorAlpha(baseColor, hairlineScale)
+        } else {
+            0
+        }
+        val changed = hairlinePaint.color != targetColor || hairlinePaint.strokeWidth != targetWidth
+        hairlinePaint.strokeWidth = targetWidth
+        hairlinePaint.color = targetColor
+        hairlinePaint.colorFilter = activeColorFilter
+        return changed
+    }
+
     private fun updateShadowColors() {
         val scale = shadowAlphaScale()
-        var changed = false
+        var changed = updateHairlinePaint()
         renderedShadows.forEach { shadow ->
             val color = scaleColorAlpha(shadow.baseColor, scale)
             if (shadow.paint.color != color) {
@@ -170,9 +210,14 @@ internal class WeTypeBloomStrokeDrawable(
 
         // CSS paints the first listed shadow on top, so build the list reversed: earlier list
         // entries are appended last and therefore drawn last (on top).
-        BOX_SHADOWS.asReversed().forEach { shadow ->
+        val activeShadows = when (highlightStyle) {
+            WeTypeSettings.EDGE_HIGHLIGHT_STYLE_LEGACY_SHADOW -> BOX_SHADOWS_LEGACY
+            else -> BOX_SHADOWS_HIGHLIGHT_ONLY
+        }
+        activeShadows.asReversed().forEach { shadow ->
             buildShadow(shadow, contentRect, alphaScale)?.let(renderedShadows::add)
         }
+        updateHairlinePaint()
     }
 
     private fun buildShadow(
@@ -280,11 +325,18 @@ internal class WeTypeBloomStrokeDrawable(
         // The highlight reads much brighter on dark keyboards, so dim every shadow layer's opacity
         // in night mode (mirrors the previous bloom behaviour).
         private const val DARK_MODE_ALPHA_SCALE = 0.25f
+        // 清透玻璃发丝轮廓线（clipped to contentPath，实际可见宽度约 0.5dp，干净利落不发灰）。
+        private const val HAIRLINE_WIDTH_DP = 1.0f
+        private const val HAIRLINE_COLOR_LIGHT = 0x18000000
+        private const val HAIRLINE_COLOR_DARK = 0x26FFFFFF
 
-        private val BOX_SHADOWS = listOf(
+        private val BOX_SHADOWS_HIGHLIGHT_ONLY = listOf(
             BoxShadow(inset = true, offsetX = 2f, offsetY = 2f, blur = 0.25f, spread = -1.5f, color = 0xB3FFFFFF.toInt()),
             BoxShadow(inset = true, offsetX = 1f, offsetY = 1f, blur = 2f, spread = 0f, color = 0xCCFFFFFF.toInt()),
-            BoxShadow(inset = true, offsetX = -1f, offsetY = -1f, blur = 2f, spread = 0f, color = 0x99FFFFFF.toInt()),
+            BoxShadow(inset = true, offsetX = -1f, offsetY = -1f, blur = 2f, spread = 0f, color = 0x99FFFFFF.toInt())
+        )
+
+        private val BOX_SHADOWS_LEGACY = BOX_SHADOWS_HIGHLIGHT_ONLY + listOf(
             BoxShadow(inset = true, offsetX = 0f, offsetY = 0f, blur = 10f, spread = 0.5f, color = 0x18000000)
         )
     }

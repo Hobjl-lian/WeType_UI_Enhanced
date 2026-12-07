@@ -71,6 +71,7 @@ internal object WeTypeWindowHooks {
         val blurRadius: Int,
         val edgeHighlightEnabled: Boolean,
         val edgeHighlightIntensity: Int,
+        val edgeHighlightStyle: Int,
         val cornerRadii: WeTypeCornerRadii,
         val nightMode: Int,
         val density: Float,
@@ -790,6 +791,7 @@ internal object WeTypeWindowHooks {
             blurRadius = settings.blurRadius,
             edgeHighlightEnabled = settings.edgeHighlightEnabled,
             edgeHighlightIntensity = settings.edgeHighlightIntensity,
+            edgeHighlightStyle = settings.edgeHighlightStyle,
             cornerRadii = cornerRadii,
             nightMode = if (isDark) {
                 Configuration.UI_MODE_NIGHT_YES
@@ -1035,7 +1037,12 @@ internal object WeTypeWindowHooks {
     }
 
     private fun createBackgroundDrawable(targetView: View, context: Context, style: BackgroundStyle): Drawable {
-        val (color, blurRadius, edgeHighlightEnabled, edgeHighlightIntensity, cornerRadii) = style
+        val color = style.color
+        val blurRadius = style.blurRadius
+        val edgeHighlightEnabled = style.edgeHighlightEnabled
+        val edgeHighlightIntensity = style.edgeHighlightIntensity
+        val edgeHighlightStyle = style.edgeHighlightStyle
+        val cornerRadii = style.cornerRadii
         val tintDrawable = createTintDrawable(color, cornerRadii)
         val blurDrawable = createInternalBackgroundBlurDrawable(targetView, blurRadius, cornerRadii)
         val imageSpec = style.backgroundImage
@@ -1098,7 +1105,8 @@ internal object WeTypeWindowHooks {
                         cornerRadii = cornerRadii,
                         surfaceColor = color,
                         intensityScale = edgeHighlightIntensity / 100f,
-                        darkMode = style.nightMode == Configuration.UI_MODE_NIGHT_YES
+                        darkMode = style.nightMode == Configuration.UI_MODE_NIGHT_YES,
+                        highlightStyle = edgeHighlightStyle
                     )
                 )
             }

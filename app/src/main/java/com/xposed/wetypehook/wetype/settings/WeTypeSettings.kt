@@ -30,6 +30,7 @@ object WeTypeSettings {
     private const val KEY_KEY_CORNER_RADIUS = "key_corner_radius"
     private const val KEY_EDGE_HIGHLIGHT_ENABLED = "edge_highlight_enabled"
     private const val KEY_EDGE_HIGHLIGHT_INTENSITY = "edge_highlight_intensity"
+    private const val KEY_EDGE_HIGHLIGHT_STYLE = "edge_highlight_style"
     private const val KEY_KEY_OPACITY = "key_opacity"
     private const val KEY_KEY_OPACITY_MIGRATED = "key_opacity_migrated"
     // Keep the original suffix so legacy appearance values migrate without translation.
@@ -70,6 +71,11 @@ object WeTypeSettings {
     private const val HOST_KEY_CORNER_OFFSET = 10
     const val DEFAULT_EDGE_HIGHLIGHT_ENABLED = true
     const val DEFAULT_EDGE_HIGHLIGHT_INTENSITY = 80
+    /** 边缘高光风格：0=清透玻璃（极细轮廓线+纯净白高光），1=纯高光（无阴影无描边），2=原版阴影（含内阴影）。 */
+    const val EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS = 0
+    const val EDGE_HIGHLIGHT_STYLE_PURE_HIGHLIGHT = 1
+    const val EDGE_HIGHLIGHT_STYLE_LEGACY_SHADOW = 2
+    const val DEFAULT_EDGE_HIGHLIGHT_STYLE = EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS
     const val DEFAULT_CANDIDATE_BACKGROUND_ALPHA = 150
     const val DEFAULT_CANDIDATE_BACKGROUND_CORNER = 60f
     const val MAX_CANDIDATE_BACKGROUND_CORNER = 60
@@ -122,6 +128,7 @@ object WeTypeSettings {
         val keyCornerRadius: Int,
         val edgeHighlightEnabled: Boolean,
         val edgeHighlightIntensity: Int,
+        val edgeHighlightStyle: Int = DEFAULT_EDGE_HIGHLIGHT_STYLE,
         val candidateBackgroundAlpha: Int,
         val candidateBackgroundCorner: Float,
         val candidateBackgroundLeftMarginDp: Int,
@@ -451,6 +458,7 @@ object WeTypeSettings {
             putValue(KEY_KEY_CORNER_RADIUS, snapshot.keyCornerRadius)
             putValue(KEY_EDGE_HIGHLIGHT_ENABLED, snapshot.edgeHighlightEnabled)
             putValue(KEY_EDGE_HIGHLIGHT_INTENSITY, snapshot.edgeHighlightIntensity)
+            putValue(KEY_EDGE_HIGHLIGHT_STYLE, snapshot.edgeHighlightStyle)
             putValue(KEY_CANDIDATE_BACKGROUND_ALPHA, snapshot.candidateBackgroundAlpha)
             putValue(KEY_CANDIDATE_BACKGROUND_CORNER, snapshot.candidateBackgroundCorner)
             putValue(KEY_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP, snapshot.candidateBackgroundLeftMarginDp)
@@ -541,6 +549,7 @@ object WeTypeSettings {
             keyCornerRadius = getInt(KEY_KEY_CORNER_RADIUS, DEFAULT_KEY_CORNER_RADIUS),
             edgeHighlightEnabled = getBoolean(KEY_EDGE_HIGHLIGHT_ENABLED, DEFAULT_EDGE_HIGHLIGHT_ENABLED),
             edgeHighlightIntensity = getInt(KEY_EDGE_HIGHLIGHT_INTENSITY, DEFAULT_EDGE_HIGHLIGHT_INTENSITY),
+            edgeHighlightStyle = getInt(KEY_EDGE_HIGHLIGHT_STYLE, DEFAULT_EDGE_HIGHLIGHT_STYLE),
             candidateBackgroundAlpha = getInt(KEY_CANDIDATE_BACKGROUND_ALPHA, DEFAULT_CANDIDATE_BACKGROUND_ALPHA),
             candidateBackgroundCorner = getFloat(KEY_CANDIDATE_BACKGROUND_CORNER, DEFAULT_CANDIDATE_BACKGROUND_CORNER),
             candidateBackgroundLeftMarginDp = getInt(KEY_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP, DEFAULT_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP),
@@ -628,6 +637,7 @@ object WeTypeSettings {
         cornerRadius = cornerRadius.coerceIn(0, MAX_CORNER_RADIUS),
         keyCornerRadius = keyCornerRadius.coerceIn(0, MAX_KEY_CORNER_RADIUS),
         edgeHighlightIntensity = edgeHighlightIntensity.coerceIn(0, 200),
+        edgeHighlightStyle = edgeHighlightStyle.coerceIn(EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS, EDGE_HIGHLIGHT_STYLE_LEGACY_SHADOW),
         candidateBackgroundAlpha = candidateBackgroundAlpha.coerceIn(0, 255),
         candidateBackgroundCorner = candidateBackgroundCorner.coerceIn(0f, MAX_CANDIDATE_BACKGROUND_CORNER.toFloat()),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.coerceIn(0, 64),
@@ -684,6 +694,7 @@ object WeTypeSettings {
         keyCornerRadius = DEFAULT_KEY_CORNER_RADIUS,
         edgeHighlightEnabled = DEFAULT_EDGE_HIGHLIGHT_ENABLED,
         edgeHighlightIntensity = DEFAULT_EDGE_HIGHLIGHT_INTENSITY,
+        edgeHighlightStyle = DEFAULT_EDGE_HIGHLIGHT_STYLE,
         candidateBackgroundAlpha = DEFAULT_CANDIDATE_BACKGROUND_ALPHA,
         candidateBackgroundCorner = DEFAULT_CANDIDATE_BACKGROUND_CORNER,
         candidateBackgroundLeftMarginDp = DEFAULT_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP,

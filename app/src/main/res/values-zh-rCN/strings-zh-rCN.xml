@@ -24,6 +24,10 @@
     <string name="settings_follow_system_font_title">跟随系统字体</string>
     <string name="settings_follow_system_font_desc">关闭时键盘使用内置 iOS 原生字体（SF Pro）；开启后使用宿主/系统字体。修改后需重启微信输入法。</string>
     <string name="settings_font_weight_title">内置字体粗细</string>
+    <string name="settings_edge_highlight_style_title">边缘质感风格</string>
+    <string name="settings_edge_highlight_style_clear">清透玻璃</string>
+    <string name="settings_edge_highlight_style_pure">纯高光</string>
+    <string name="settings_edge_highlight_style_legacy">原版阴影</string>
     <string name="settings_invalid_color">颜色格式不正确，请使用 #RRGGBB。</string>
     <string name="settings_root_required">请先授予 root 权限</string>
     <string name="settings_restart_done">WeType 已重启</string>

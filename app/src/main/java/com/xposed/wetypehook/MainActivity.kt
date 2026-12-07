@@ -491,6 +491,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
     var keyCornerRadius by mutableIntStateOf(snapshot.keyCornerRadius)
     var edgeHighlightEnabled by mutableStateOf(snapshot.edgeHighlightEnabled)
     var edgeHighlightIntensity by mutableIntStateOf(snapshot.edgeHighlightIntensity)
+    var edgeHighlightStyle by mutableIntStateOf(snapshot.edgeHighlightStyle)
     var candidateBackgroundAlpha by mutableIntStateOf(snapshot.candidateBackgroundAlpha)
     var candidateBackgroundCorner by mutableIntStateOf(snapshot.candidateBackgroundCorner.roundToInt())
     var candidateBackgroundLeftMarginDp by mutableStateOf(snapshot.candidateBackgroundLeftMarginDp.toString())
@@ -544,6 +545,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         keyCornerRadius = keyCornerRadius,
         edgeHighlightEnabled = edgeHighlightEnabled,
         edgeHighlightIntensity = edgeHighlightIntensity,
+        edgeHighlightStyle = edgeHighlightStyle,
         candidateBackgroundAlpha = candidateBackgroundAlpha,
         candidateBackgroundCorner = candidateBackgroundCorner.toFloat(),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.toInt(),
@@ -585,6 +587,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     put("keyCornerRadius", draft.keyCornerRadius)
                     put("edgeHighlightEnabled", draft.edgeHighlightEnabled)
                     put("edgeHighlightIntensity", draft.edgeHighlightIntensity)
+                    put("edgeHighlightStyle", draft.edgeHighlightStyle)
                     put("candidateBackgroundAlpha", draft.candidateBackgroundAlpha)
                     put("candidateBackgroundCorner", draft.candidateBackgroundCorner)
                     put("candidateBackgroundLeftMarginDp", draft.candidateBackgroundLeftMarginDp)
@@ -611,6 +614,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     keyCornerRadius = values["keyCornerRadius"] as Int
                     edgeHighlightEnabled = values["edgeHighlightEnabled"] as Boolean
                     edgeHighlightIntensity = values["edgeHighlightIntensity"] as Int
+                    edgeHighlightStyle = (values["edgeHighlightStyle"] as? Int) ?: WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
                     candidateBackgroundAlpha = values["candidateBackgroundAlpha"] as Int
                     candidateBackgroundCorner = values["candidateBackgroundCorner"] as Int
                     candidateBackgroundLeftMarginDp = values["candidateBackgroundLeftMarginDp"] as String
@@ -1040,6 +1044,7 @@ private fun WeTypeSettingsScreen(
                     keyCornerRadius = draft.keyCornerRadius,
                     edgeHighlightEnabled = draft.edgeHighlightEnabled,
                     edgeHighlightIntensity = draft.edgeHighlightIntensity,
+                    edgeHighlightStyle = draft.edgeHighlightStyle,
                     lightKeyColor = keyColorValue(false),
                     darkKeyColor = keyColorValue(true),
                     themeColor = effectiveColor("theme_color"),
@@ -1229,6 +1234,35 @@ private fun WeTypeSettingsScreen(
                         )
 
                         if (draft.edgeHighlightEnabled) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .alpha(if (customBackgroundEffectsEnabled) 1f else 0.38f)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_edge_highlight_style_title),
+                                    style = MiuixTheme.textStyles.body1,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                TabRowWithContour(
+                                    tabs = listOf(
+                                        stringResource(R.string.settings_edge_highlight_style_clear),
+                                        stringResource(R.string.settings_edge_highlight_style_pure),
+                                        stringResource(R.string.settings_edge_highlight_style_legacy)
+                                    ),
+                                    selectedTabIndex = draft.edgeHighlightStyle.coerceIn(0, 2),
+                                    onTabSelected = {
+                                        if (customBackgroundEffectsEnabled) {
+                                            draft.edgeHighlightStyle = it
+                                        }
+                                    },
+                                    height = 36.dp,
+                                    itemSpacing = 2.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             SliderPreferenceItem(
                                 title = stringResource(R.string.settings_edge_highlight_intensity_title),
                                 enabled = customBackgroundEffectsEnabled,
@@ -2018,6 +2052,7 @@ private fun PreviewSection(
     keyCornerRadius: Int,
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
+    edgeHighlightStyle: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
     themeColor: Int,
@@ -2067,6 +2102,7 @@ private fun PreviewSection(
                         keyCornerRadius = keyCornerRadius,
                         edgeHighlightEnabled = edgeHighlightEnabled,
                         edgeHighlightIntensity = edgeHighlightIntensity,
+                        edgeHighlightStyle = edgeHighlightStyle,
                         lightKeyColor = lightKeyColor,
                         darkKeyColor = darkKeyColor,
                         themeColor = themeColor,
@@ -2103,6 +2139,7 @@ private fun PreviewCard(
     keyCornerRadius: Int,
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
+    edgeHighlightStyle: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
     themeColor: Int,
@@ -2221,6 +2258,7 @@ private fun PreviewCard(
                         cornerRadius = previewCorner,
                         edgeHighlightEnabled = edgeHighlightEnabled && !systemBackgroundActive,
                         edgeHighlightIntensity = edgeHighlightIntensity,
+                        edgeHighlightStyle = edgeHighlightStyle,
                         isDark = isDark
                     )
                     .clip(previewShape)
@@ -2690,6 +2728,7 @@ private fun Modifier.weTypePreviewBloom(
     cornerRadius: androidx.compose.ui.unit.Dp,
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
+    edgeHighlightStyle: Int,
     isDark: Boolean
 ): Modifier {
     val context = LocalContext.current
@@ -2704,10 +2743,16 @@ private fun Modifier.weTypePreviewBloom(
     }
     // Color/intensity changes reuse the expensive shadow paths and blur filters.
     val bloomDrawable = remember(previewContext, previewCornerRadii) {
-        WeTypeBloomStrokeDrawable(previewContext, previewCornerRadii, color, edgeHighlightIntensity / 100f)
+        WeTypeBloomStrokeDrawable(
+            previewContext,
+            previewCornerRadii,
+            color,
+            edgeHighlightIntensity / 100f,
+            highlightStyle = edgeHighlightStyle
+        )
     }
     val bloomModifier = remember(
-        bloomDrawable, color, edgeHighlightEnabled, edgeHighlightIntensity
+        bloomDrawable, color, edgeHighlightEnabled, edgeHighlightIntensity, edgeHighlightStyle
     ) {
         Modifier.drawWithCache {
             val widthPx = size.width.roundToInt()
@@ -2718,7 +2763,7 @@ private fun Modifier.weTypePreviewBloom(
             // result, keeping the preview pixel-accurate.
             val overlayBitmap = if (edgeHighlightEnabled && widthPx > 0 && heightPx > 0) {
                 runCatching {
-                    bloomDrawable.updateStyle(color, edgeHighlightIntensity / 100f)
+                    bloomDrawable.updateStyle(color, edgeHighlightIntensity / 100f, edgeHighlightStyle)
                     bloomDrawable.setBounds(0, 0, widthPx, heightPx)
                     val clipPath = createWeTypeContinuousRoundedPath(
                         width = widthPx.toFloat(),

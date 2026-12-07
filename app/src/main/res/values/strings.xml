@@ -24,6 +24,10 @@
     <string name="settings_follow_system_font_title">Follow system font</string>
     <string name="settings_follow_system_font_desc">Off uses the built-in iOS font (SF Pro); on uses the host/system font. Restart WeType after changing.</string>
     <string name="settings_font_weight_title">Built-in font weight</string>
+    <string name="settings_edge_highlight_style_title">Edge style</string>
+    <string name="settings_edge_highlight_style_clear">Clear glass</string>
+    <string name="settings_edge_highlight_style_pure">Highlight only</string>
+    <string name="settings_edge_highlight_style_legacy">Legacy shadow</string>
     <string name="settings_invalid_color">Invalid color format. Please use #RRGGBB.</string>
     <string name="settings_root_required">Root permission is required</string>
     <string name="settings_restart_done">WeType restarted</string>
