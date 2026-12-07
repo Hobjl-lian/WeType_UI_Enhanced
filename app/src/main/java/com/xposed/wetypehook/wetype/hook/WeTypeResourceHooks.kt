@@ -466,7 +466,7 @@ internal object WeTypeResourceHooks {
                     // keyboard JSON references via @attr/?attr and are resolved through
                     // Resources.Theme.resolveAttribute.
                     "ime_color_btn_white_bg" to KeyAttrRole.Fill,
-                    "ime_color_btn_grey_bg" to KeyAttrRole.Fill,
+                    "ime_color_btn_grey_bg" to KeyAttrRole.FunctionFill,
                     "ime_color_btn_white_shadow" to KeyAttrRole.Shadow,
                     "ime_color_btn_grey_shadow" to KeyAttrRole.Shadow,
                     // Dark-mode key shadow: the layout color arrays use this shared black-50%
@@ -479,7 +479,7 @@ internal object WeTypeResourceHooks {
                     // Programmatically-styled keys (e.g. caps lock / enter / separator) that read the
                     // key colors directly instead of from the layout JSON.
                     "ime_key_white_color" to KeyAttrRole.Fill,
-                    "ime_key_grey_color" to KeyAttrRole.Fill,
+                    "ime_key_grey_color" to KeyAttrRole.FunctionFill,
                     "ime_key_white_shadow_color" to KeyAttrRole.Shadow,
                     "ime_key_grey_shadow_color" to KeyAttrRole.Shadow,
                     "ime_key_white_border_color" to KeyAttrRole.Border,
@@ -504,7 +504,8 @@ internal object WeTypeResourceHooks {
                 val outValue = param[1] as? TypedValue ?: return@hookAfter
                 val theme = param.thisObject as? Resources.Theme ?: return@hookAfter
                 val replacement = when (role) {
-                    KeyAttrRole.Fill -> resolveKeyColor(theme)
+                    KeyAttrRole.Fill -> resolveKeyColor(theme, isFunctionKey = false)
+                    KeyAttrRole.FunctionFill -> resolveKeyColor(theme, isFunctionKey = true)
                     KeyAttrRole.Shadow -> Color.TRANSPARENT
                     // Keep a faint hairline using the host's own border hue at low opacity.
                     KeyAttrRole.Border -> withForcedAlpha(outValue.data, KEY_BORDER_ALPHA)
@@ -519,7 +520,7 @@ internal object WeTypeResourceHooks {
         }
     }
 
-    private enum class KeyAttrRole { Fill, Shadow, Border }
+    private enum class KeyAttrRole { Fill, FunctionFill, Shadow, Border }
 
     /**
      * Overrides the per-key background corner radius. The host reads [KeyData.bgCorner] (a design-unit
@@ -545,10 +546,14 @@ internal object WeTypeResourceHooks {
         }
     }
 
-    private fun resolveKeyColor(theme: Resources.Theme): Int {
+    private fun resolveKeyColor(theme: Resources.Theme, isFunctionKey: Boolean = false): Int {
         val isDarkMode = WeTypeSettings.isHostDarkMode(theme.resources)
         val groupId = if (isDarkMode) DARK_KEY_COLOR_GROUP_ID else LIGHT_KEY_COLOR_GROUP_ID
-        return WeTypeSettings.getAppearanceColorXposed(groupId, theme.resources)
+        val base = WeTypeSettings.getAppearanceColorXposed(groupId, theme.resources)
+        if (!isFunctionKey || !WeTypeSettings.isFunctionKeyTintEnabledXposed(theme.resources)) {
+            return base
+        }
+        return WeTypeSettings.deriveFunctionKeyColor(base, isDarkMode)
     }
 
     private fun applyColorToTypedValue(outValue: TypedValue, color: Int) {

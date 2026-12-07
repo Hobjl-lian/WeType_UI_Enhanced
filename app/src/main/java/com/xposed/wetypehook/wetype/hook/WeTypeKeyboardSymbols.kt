@@ -304,13 +304,17 @@ internal object WeTypeKeyboardSymbols {
             val hintSize = (floatTextSize.invoke(button) as Int).toFloat()
             if (rect.isEmpty || mainSize <= 0f || hintSize <= 0f) return false
             val paint = dotCommaPaint
-            paint.typeface = SfSymbols.getTypeface(assets, weight = fontWeight, hostAssets = hostAssets) ?: return false
+            val mainTypeface = SfSymbols.getTypeface(assets, weight = fontWeight, hostAssets = hostAssets) ?: return false
+            val hintWeight = (fontWeight - 75).coerceAtLeast(WeTypeSettings.MIN_FONT_WEIGHT)
+            val hintTypeface = SfSymbols.getTypeface(assets, weight = hintWeight, hostAssets = hostAssets) ?: mainTypeface
+            paint.typeface = mainTypeface
             paint.textSize = mainSize
             paint.getTextBounds(main, 0, main.length, mainInk)
             val mainMetrics = paint.fontMetrics
             // Preserve DotCommaDrawer's two baselines, then center their combined visible ink.
             val mainBaseline = -(mainMetrics.descent - mainMetrics.ascent) / 3f +
                 mainMetrics.leading - mainMetrics.ascent
+            paint.typeface = hintTypeface
             paint.textSize = hintSize
             paint.getTextBounds(hint, 0, hint.length, floatInk)
             if (mainInk.isEmpty || floatInk.isEmpty) return false
@@ -320,9 +324,11 @@ internal object WeTypeKeyboardSymbols {
             val top = minOf(mainBaseline + mainInk.top, hintBaseline + floatInk.top)
             val bottom = maxOf(mainBaseline + mainInk.bottom, hintBaseline + floatInk.bottom)
             val verticalOffset = rect.exactCenterY() - (top + bottom) / 2f
+            paint.typeface = mainTypeface
             paint.textSize = mainSize
             paint.color = (if (status.invoke(button) == "press") textPressedColor else textColor).invoke(button) as Int
             canvas.drawText(main, rect.exactCenterX() - mainInk.exactCenterX(), mainBaseline + verticalOffset, paint)
+            paint.typeface = hintTypeface
             paint.textSize = hintSize
             paint.color = floatTextColor.invoke(button) as Int
             canvas.drawText(hint, rect.exactCenterX() - floatInk.exactCenterX(), hintBaseline + verticalOffset, paint)
@@ -357,13 +363,15 @@ internal object WeTypeKeyboardSymbols {
                         else -> 19f
                     }
                     val size = symbolReferenceHeight(button, appearance.name, rect.height()) * referenceSize / 43f * 0.85f
-                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400 else WeTypeSettings.getFontWeightXposed()
+                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400
+                        else (WeTypeSettings.getFontWeightXposed() - 50).coerceAtLeast(WeTypeSettings.MIN_FONT_WEIGHT)
                     SfSymbols.drawSymbol(canvas, assets, appearance.name, bounds,
                         size, color, weight = fontWeight, fitFraction = 1f, hostAssets = hostAssets)
                 }
                 is WeTypeKeyAppearance.Text -> {
                     val size = rect.height() * 18f / 43f
-                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400 else WeTypeSettings.getFontWeightXposed()
+                    val fontWeight = if (WeTypeSettings.isFollowSystemFontXposed()) 400
+                        else (WeTypeSettings.getFontWeightXposed() - 50).coerceAtLeast(WeTypeSettings.MIN_FONT_WEIGHT)
                     SfSymbols.drawText(canvas, assets, appearance.value, bounds, size, color, weight = fontWeight, hostAssets = hostAssets)
                 }
                 WeTypeKeyAppearance.Empty -> true

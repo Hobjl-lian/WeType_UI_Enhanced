@@ -493,6 +493,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
     var edgeHighlightIntensity by mutableIntStateOf(snapshot.edgeHighlightIntensity)
     var edgeHighlightStyle by mutableIntStateOf(snapshot.edgeHighlightStyle)
     var iosKeyShadowEnabled by mutableStateOf(snapshot.iosKeyShadowEnabled)
+    var functionKeyTintEnabled by mutableStateOf(snapshot.functionKeyTintEnabled)
     var candidateBackgroundAlpha by mutableIntStateOf(snapshot.candidateBackgroundAlpha)
     var candidateBackgroundCorner by mutableIntStateOf(snapshot.candidateBackgroundCorner.roundToInt())
     var candidateBackgroundLeftMarginDp by mutableStateOf(snapshot.candidateBackgroundLeftMarginDp.toString())
@@ -548,6 +549,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         edgeHighlightIntensity = edgeHighlightIntensity,
         edgeHighlightStyle = edgeHighlightStyle,
         iosKeyShadowEnabled = iosKeyShadowEnabled,
+        functionKeyTintEnabled = functionKeyTintEnabled,
         candidateBackgroundAlpha = candidateBackgroundAlpha,
         candidateBackgroundCorner = candidateBackgroundCorner.toFloat(),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.toInt(),
@@ -591,6 +593,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     put("edgeHighlightIntensity", draft.edgeHighlightIntensity)
                     put("edgeHighlightStyle", draft.edgeHighlightStyle)
                     put("iosKeyShadowEnabled", draft.iosKeyShadowEnabled)
+                    put("functionKeyTintEnabled", draft.functionKeyTintEnabled)
                     put("candidateBackgroundAlpha", draft.candidateBackgroundAlpha)
                     put("candidateBackgroundCorner", draft.candidateBackgroundCorner)
                     put("candidateBackgroundLeftMarginDp", draft.candidateBackgroundLeftMarginDp)
@@ -619,6 +622,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     edgeHighlightIntensity = values["edgeHighlightIntensity"] as Int
                     edgeHighlightStyle = (values["edgeHighlightStyle"] as? Int) ?: WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
                     iosKeyShadowEnabled = (values["iosKeyShadowEnabled"] as? Boolean) ?: WeTypeSettings.DEFAULT_IOS_KEY_SHADOW
+                    functionKeyTintEnabled = (values["functionKeyTintEnabled"] as? Boolean) ?: WeTypeSettings.DEFAULT_FUNCTION_KEY_TINT
                     candidateBackgroundAlpha = values["candidateBackgroundAlpha"] as Int
                     candidateBackgroundCorner = values["candidateBackgroundCorner"] as Int
                     candidateBackgroundLeftMarginDp = values["candidateBackgroundLeftMarginDp"] as String
@@ -1050,6 +1054,7 @@ private fun WeTypeSettingsScreen(
                     edgeHighlightIntensity = draft.edgeHighlightIntensity,
                     edgeHighlightStyle = draft.edgeHighlightStyle,
                     iosKeyShadowEnabled = draft.iosKeyShadowEnabled,
+                    functionKeyTintEnabled = draft.functionKeyTintEnabled,
                     lightKeyColor = keyColorValue(false),
                     darkKeyColor = keyColorValue(true),
                     themeColor = effectiveColor("theme_color"),
@@ -1310,6 +1315,15 @@ private fun WeTypeSettingsScreen(
                             description = stringResource(R.string.settings_ios_key_shadow_desc),
                             checked = draft.iosKeyShadowEnabled,
                             onCheckedChange = { draft.iosKeyShadowEnabled = it }
+                        )
+
+                        HorizontalDivider()
+
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_function_key_tint_title),
+                            description = stringResource(R.string.settings_function_key_tint_desc),
+                            checked = draft.functionKeyTintEnabled,
+                            onCheckedChange = { draft.functionKeyTintEnabled = it }
                         )
 
                         HorizontalDivider()
@@ -2070,6 +2084,7 @@ private fun PreviewSection(
     edgeHighlightIntensity: Int,
     edgeHighlightStyle: Int,
     iosKeyShadowEnabled: Boolean,
+    functionKeyTintEnabled: Boolean,
     lightKeyColor: Int,
     darkKeyColor: Int,
     themeColor: Int,
@@ -2187,6 +2202,7 @@ private fun PreviewSection(
                         edgeHighlightIntensity = edgeHighlightIntensity,
                         edgeHighlightStyle = edgeHighlightStyle,
                         iosKeyShadowEnabled = iosKeyShadowEnabled,
+                        functionKeyTintEnabled = functionKeyTintEnabled,
                         previewBackdropMode = previewBackdropMode,
                         lightKeyColor = lightKeyColor,
                         darkKeyColor = darkKeyColor,
@@ -2226,6 +2242,7 @@ private fun PreviewCard(
     edgeHighlightIntensity: Int,
     edgeHighlightStyle: Int,
     iosKeyShadowEnabled: Boolean,
+    functionKeyTintEnabled: Boolean,
     previewBackdropMode: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
@@ -2275,6 +2292,15 @@ private fun PreviewCard(
                 ?.let { FontFamily(it) } ?: FontFamily.Default
         }
     }
+    val secondaryFontFamily = remember(context, hostAssets, followSystemFont, fontWeight) {
+        if (followSystemFont) {
+            FontFamily.Default
+        } else {
+            val lightWeight = (fontWeight - 50).coerceAtLeast(WeTypeSettings.MIN_FONT_WEIGHT)
+            SfSymbols.getTypeface(context.assets, weight = lightWeight, hostAssets = hostAssets)
+                ?.let { FontFamily(it) } ?: keyboardFontFamily
+        }
+    }
     val previewCornerValue = cornerRadius.coerceIn(0, WeTypeSettings.MAX_CORNER_RADIUS)
     val previewCorner = previewCornerValue.dp
     val previewMinHeight = maxOf(108.dp, (previewCornerValue * 2).dp)
@@ -2286,15 +2312,20 @@ private fun PreviewCard(
     )
     val keyColor = if (isDark) darkKeyColor else lightKeyColor
     val previewKeyColor = if (colorOsStrokeActive) WeTypeColorOsMaterial.keyFill(isDark, keyColor) else keyColor
+    val previewFuncKeyColor = if (functionKeyTintEnabled) {
+        WeTypeSettings.deriveFunctionKeyColor(previewKeyColor, isDark)
+    } else {
+        previewKeyColor
+    }
     val previewKeyWidth = 32.dp
     val previewKeyHeight = previewKeyWidth * (130f / 92f)
     // Scale the host's key geometry and corner radius together from its 92-unit key width.
     val previewKeyRadius = previewKeyWidth * (WeTypeSettings.keyCornerRadiusToHostUnits(keyCornerRadius) / 92f)
-    val previewKeyBackground = if (colorOsStrokeActive) {
-        val contour = remember { WeTypeColorOsMaterial.KeyContour() }
+    fun buildPreviewKeyModifier(fillColor: Int): Modifier = if (colorOsStrokeActive) {
         Modifier.drawWithCache {
+            val contour = WeTypeColorOsMaterial.KeyContour()
             val radius = previewKeyRadius.toPx()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = previewKeyColor }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fillColor }
             val path = createWeTypeContinuousRoundedPath(size.width, size.height, radius)
             onDrawBehind {
                 drawIntoCanvas { canvas ->
@@ -2309,10 +2340,10 @@ private fun PreviewCard(
     } else {
         Modifier.drawWithCache {
             val radius = previewKeyRadius.toPx()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = previewKeyColor }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fillColor }
             val path = createWeTypeContinuousRoundedPath(size.width, size.height, radius)
-            val keyAlpha = Color.alpha(previewKeyColor) / 255f
-            val lum = (0.299f * Color.red(previewKeyColor) + 0.587f * Color.green(previewKeyColor) + 0.114f * Color.blue(previewKeyColor)) / 255f
+            val keyAlpha = Color.alpha(fillColor) / 255f
+            val lum = (0.299f * Color.red(fillColor) + 0.587f * Color.green(fillColor) + 0.114f * Color.blue(fillColor)) / 255f
             val shadowAlpha = ((if (lum < 0.5f) 0.44f else 0.22f) * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = Color.argb(shadowAlpha, 0, 0, 0)
@@ -2333,6 +2364,9 @@ private fun PreviewCard(
             }
         }
     }
+    val previewKeyBackground = buildPreviewKeyModifier(previewKeyColor)
+    val previewFuncKeyBackground = buildPreviewKeyModifier(previewFuncKeyColor)
+    val funcKeyTextColor = previewTextColor(previewFuncKeyColor)
     val keyShape = remember(previewKeyRadius) { createWeTypeContinuousRoundedShape(CornerSize(previewKeyRadius)) }
     val baseTextColor = if (backgroundImage != null && backgroundImageOpacity >= 128) {
         if (isDark || backgroundImageDim >= 35) ComposeColor.White else previewTextColor(displayColor)
@@ -2458,7 +2492,7 @@ private fun PreviewCard(
                             text = "ni hao",
                             color = baseTextColor.copy(alpha = 0.72f),
                             style = MiuixTheme.textStyles.body2,
-                            fontFamily = keyboardFontFamily,
+                            fontFamily = secondaryFontFamily,
                             modifier = Modifier.padding(start = pinyinMarginStart)
                         )
                         Spacer(modifier = Modifier.weight(1f))
@@ -2509,20 +2543,20 @@ private fun PreviewCard(
                                 text = "输入法",
                                 color = baseTextColor.copy(alpha = 0.85f),
                                 style = MiuixTheme.textStyles.body1,
-                                fontFamily = keyboardFontFamily,
+                                fontFamily = secondaryFontFamily,
                                 maxLines = 1
                             )
                             Text(
                                 text = "预览",
                                 color = baseTextColor.copy(alpha = 0.65f),
                                 style = MiuixTheme.textStyles.body1,
-                                fontFamily = keyboardFontFamily,
+                                fontFamily = secondaryFontFamily,
                                 maxLines = 1
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    // 按键行预览（色值/材质 + A B C + 品牌色回车键）
+                    // 按键行预览（功能键 123 + 色值/材质 + A B C + 品牌色回车键）
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2530,16 +2564,30 @@ private fun PreviewCard(
                     ) {
                         Box(
                             modifier = Modifier
+                                .size(width = 38.dp, height = previewKeyHeight)
+                                .then(previewFuncKeyBackground),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "123",
+                                color = funcKeyTextColor,
+                                style = MiuixTheme.textStyles.body2,
+                                fontFamily = secondaryFontFamily
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
                                 .weight(1f)
                                 .height(previewKeyHeight)
                                 .then(previewKeyBackground)
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = if (systemBackgroundActive) stringResource(R.string.settings_hyper_material_preview) else formatArgb(color),
                                 color = keyTextColor,
-                                style = MiuixTheme.textStyles.body1,
+                                style = MiuixTheme.textStyles.body2,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 fontFamily = keyboardFontFamily

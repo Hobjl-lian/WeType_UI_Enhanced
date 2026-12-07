@@ -33,6 +33,8 @@
     <string name="settings_preview_backdrop_wallpaper">Wallpaper</string>
     <string name="settings_preview_backdrop_white">White</string>
     <string name="settings_preview_backdrop_black">Black</string>
+    <string name="settings_function_key_tint_title">Two-tone function keys</string>
+    <string name="settings_function_key_tint_desc">Automatically tint Shift, Backspace, 123, and other function keys darker like iOS.</string>
     <string name="settings_invalid_color">Invalid color format. Please use #RRGGBB.</string>
     <string name="settings_root_required">Root permission is required</string>
     <string name="settings_restart_done">WeType restarted</string>
