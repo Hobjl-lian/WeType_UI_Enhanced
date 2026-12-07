@@ -492,6 +492,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
     var edgeHighlightEnabled by mutableStateOf(snapshot.edgeHighlightEnabled)
     var edgeHighlightIntensity by mutableIntStateOf(snapshot.edgeHighlightIntensity)
     var edgeHighlightStyle by mutableIntStateOf(snapshot.edgeHighlightStyle)
+    var iosKeyShadowEnabled by mutableStateOf(snapshot.iosKeyShadowEnabled)
     var candidateBackgroundAlpha by mutableIntStateOf(snapshot.candidateBackgroundAlpha)
     var candidateBackgroundCorner by mutableIntStateOf(snapshot.candidateBackgroundCorner.roundToInt())
     var candidateBackgroundLeftMarginDp by mutableStateOf(snapshot.candidateBackgroundLeftMarginDp.toString())
@@ -546,6 +547,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         edgeHighlightEnabled = edgeHighlightEnabled,
         edgeHighlightIntensity = edgeHighlightIntensity,
         edgeHighlightStyle = edgeHighlightStyle,
+        iosKeyShadowEnabled = iosKeyShadowEnabled,
         candidateBackgroundAlpha = candidateBackgroundAlpha,
         candidateBackgroundCorner = candidateBackgroundCorner.toFloat(),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.toInt(),
@@ -588,6 +590,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     put("edgeHighlightEnabled", draft.edgeHighlightEnabled)
                     put("edgeHighlightIntensity", draft.edgeHighlightIntensity)
                     put("edgeHighlightStyle", draft.edgeHighlightStyle)
+                    put("iosKeyShadowEnabled", draft.iosKeyShadowEnabled)
                     put("candidateBackgroundAlpha", draft.candidateBackgroundAlpha)
                     put("candidateBackgroundCorner", draft.candidateBackgroundCorner)
                     put("candidateBackgroundLeftMarginDp", draft.candidateBackgroundLeftMarginDp)
@@ -615,6 +618,7 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     edgeHighlightEnabled = values["edgeHighlightEnabled"] as Boolean
                     edgeHighlightIntensity = values["edgeHighlightIntensity"] as Int
                     edgeHighlightStyle = (values["edgeHighlightStyle"] as? Int) ?: WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
+                    iosKeyShadowEnabled = (values["iosKeyShadowEnabled"] as? Boolean) ?: WeTypeSettings.DEFAULT_IOS_KEY_SHADOW
                     candidateBackgroundAlpha = values["candidateBackgroundAlpha"] as Int
                     candidateBackgroundCorner = values["candidateBackgroundCorner"] as Int
                     candidateBackgroundLeftMarginDp = values["candidateBackgroundLeftMarginDp"] as String
@@ -1045,6 +1049,7 @@ private fun WeTypeSettingsScreen(
                     edgeHighlightEnabled = draft.edgeHighlightEnabled,
                     edgeHighlightIntensity = draft.edgeHighlightIntensity,
                     edgeHighlightStyle = draft.edgeHighlightStyle,
+                    iosKeyShadowEnabled = draft.iosKeyShadowEnabled,
                     lightKeyColor = keyColorValue(false),
                     darkKeyColor = keyColorValue(true),
                     themeColor = effectiveColor("theme_color"),
@@ -1297,6 +1302,17 @@ private fun WeTypeSettingsScreen(
                             max = WeTypeSettings.MAX_KEY_CORNER_RADIUS,
                             onValueChange = { draft.keyCornerRadius = it }
                         )
+
+                        HorizontalDivider()
+
+                        MiuixSwitchWidget(
+                            title = stringResource(R.string.settings_ios_key_shadow_title),
+                            description = stringResource(R.string.settings_ios_key_shadow_desc),
+                            checked = draft.iosKeyShadowEnabled,
+                            onCheckedChange = { draft.iosKeyShadowEnabled = it }
+                        )
+
+                        HorizontalDivider()
 
                         SliderPreferenceItem(
                             title = stringResource(R.string.settings_toolbar_icon_bg_opacity_title),
@@ -2053,6 +2069,7 @@ private fun PreviewSection(
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
     edgeHighlightStyle: Int,
+    iosKeyShadowEnabled: Boolean,
     lightKeyColor: Int,
     darkKeyColor: Int,
     themeColor: Int,
@@ -2072,6 +2089,7 @@ private fun PreviewSection(
     backgroundImageDarkDim: Int,
     backgroundImageScaleMode: Int
 ) {
+    var previewBackdropMode by rememberSaveable { mutableIntStateOf(0) }
     Column(
         modifier = Modifier.padding(bottom = 16.dp)
     ) {
@@ -2085,13 +2103,78 @@ private fun PreviewSection(
             Box(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Image(
-                    painter = painterResource(R.drawable.natural_texture_004),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
+                when (previewBackdropMode) {
+                    1 -> Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(ComposeColor.White)
+                    )
+                    2 -> Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(ComposeColor(0xFF0E0E10))
+                    )
+                    else -> Image(
+                        painter = painterResource(R.drawable.natural_texture_004),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 Column {
+                    // 预览底图切换条（壁纸 / 纯白 / 纯黑），方便模拟纯白 APP 效果。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        val backdropLabels = listOf(
+                            stringResource(R.string.settings_preview_backdrop_wallpaper),
+                            stringResource(R.string.settings_preview_backdrop_white),
+                            stringResource(R.string.settings_preview_backdrop_black)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (previewBackdropMode == 1) {
+                                        ComposeColor.Black.copy(alpha = 0.08f)
+                                    } else {
+                                        ComposeColor.Black.copy(alpha = 0.35f)
+                                    }
+                                )
+                                .padding(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            backdropLabels.forEachIndexed { idx, label ->
+                                val selected = previewBackdropMode == idx
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            when {
+                                                selected && previewBackdropMode == 1 -> ComposeColor.White
+                                                selected -> ComposeColor.White.copy(alpha = 0.28f)
+                                                else -> ComposeColor.Transparent
+                                            }
+                                        )
+                                        .clickable { previewBackdropMode = idx }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (previewBackdropMode == 1) {
+                                            ComposeColor.Black.copy(alpha = if (selected) 0.9f else 0.55f)
+                                        } else {
+                                            ComposeColor.White.copy(alpha = if (selected) 0.95f else 0.7f)
+                                        },
+                                        style = MiuixTheme.textStyles.footnote1
+                                    )
+                                }
+                            }
+                        }
+                    }
                     PreviewCard(
                         glassOverrides = glassOverrides,
                         hyperMaterialEnabled = hyperMaterialEnabled,
@@ -2103,6 +2186,8 @@ private fun PreviewSection(
                         edgeHighlightEnabled = edgeHighlightEnabled,
                         edgeHighlightIntensity = edgeHighlightIntensity,
                         edgeHighlightStyle = edgeHighlightStyle,
+                        iosKeyShadowEnabled = iosKeyShadowEnabled,
+                        previewBackdropMode = previewBackdropMode,
                         lightKeyColor = lightKeyColor,
                         darkKeyColor = darkKeyColor,
                         themeColor = themeColor,
@@ -2140,6 +2225,8 @@ private fun PreviewCard(
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
     edgeHighlightStyle: Int,
+    iosKeyShadowEnabled: Boolean,
+    previewBackdropMode: Int,
     lightKeyColor: Int,
     darkKeyColor: Int,
     themeColor: Int,
@@ -2220,8 +2307,31 @@ private fun PreviewCard(
             }
         }
     } else {
-        val shape = remember(previewKeyRadius) { createWeTypeContinuousRoundedShape(CornerSize(previewKeyRadius)) }
-        Modifier.clip(shape).background(ComposeColor(previewKeyColor))
+        Modifier.drawWithCache {
+            val radius = previewKeyRadius.toPx()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = previewKeyColor }
+            val path = createWeTypeContinuousRoundedPath(size.width, size.height, radius)
+            val keyAlpha = Color.alpha(previewKeyColor) / 255f
+            val lum = (0.299f * Color.red(previewKeyColor) + 0.587f * Color.green(previewKeyColor) + 0.114f * Color.blue(previewKeyColor)) / 255f
+            val shadowAlpha = ((if (lum < 0.5f) 0.44f else 0.22f) * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = Color.argb(shadowAlpha, 0, 0, 0)
+            }
+            val offsetY = (size.height * 0.026f).coerceIn(1.5f, 3.6f)
+            onDrawBehind {
+                drawIntoCanvas { canvas ->
+                    val target = canvas.nativeCanvas
+                    if (iosKeyShadowEnabled && shadowAlpha > 0) {
+                        val saveCount = target.save()
+                        target.clipOutPath(path)
+                        target.translate(0f, offsetY)
+                        target.drawPath(path, shadowPaint)
+                        target.restoreToCount(saveCount)
+                    }
+                    target.drawPath(path, paint)
+                }
+            }
+        }
     }
     val keyShape = remember(previewKeyRadius) { createWeTypeContinuousRoundedShape(CornerSize(previewKeyRadius)) }
     val baseTextColor = if (backgroundImage != null && backgroundImageOpacity >= 128) {
@@ -2243,7 +2353,7 @@ private fun PreviewCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, top = 20.dp, end = 16.dp)
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
     ) {
         Box(
             modifier = Modifier
@@ -2272,14 +2382,26 @@ private fun PreviewCard(
                         modifier = Modifier.matchParentSize()
                     )
                 } else {
-                    Image(
-                        painter = painterResource(R.drawable.natural_texture_004),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .blur(previewBlur)
-                    )
+                    when (previewBackdropMode) {
+                        1 -> Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(ComposeColor.White)
+                        )
+                        2 -> Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(ComposeColor(0xFF0E0E10))
+                        )
+                        else -> Image(
+                            painter = painterResource(R.drawable.natural_texture_004),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .blur(previewBlur)
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()

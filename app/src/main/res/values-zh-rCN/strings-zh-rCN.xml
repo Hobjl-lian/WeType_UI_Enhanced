@@ -28,6 +28,11 @@
     <string name="settings_edge_highlight_style_clear">清透玻璃</string>
     <string name="settings_edge_highlight_style_pure">纯高光</string>
     <string name="settings_edge_highlight_style_legacy">原版阴影</string>
+    <string name="settings_ios_key_shadow_title">iOS 按键底部微投影</string>
+    <string name="settings_ios_key_shadow_desc">在按键正下方增加紧贴底边的 1dp 无模糊实体落影，提升键帽立体质感。</string>
+    <string name="settings_preview_backdrop_wallpaper">壁纸底</string>
+    <string name="settings_preview_backdrop_white">纯白底</string>
+    <string name="settings_preview_backdrop_black">纯黑底</string>
     <string name="settings_invalid_color">颜色格式不正确，请使用 #RRGGBB。</string>
     <string name="settings_root_required">请先授予 root 权限</string>
     <string name="settings_restart_done">WeType 已重启</string>

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import com.xposed.wetypehook.wetype.graphics.WeTypeKeyCornerCanvas
+import com.xposed.wetypehook.wetype.settings.WeTypeSettings
 import com.xposed.wetypehook.xposed.HookEnvironment
 import com.xposed.wetypehook.xposed.Log
 import com.xposed.wetypehook.xposed.hookBefore
@@ -126,6 +127,7 @@ internal object WeTypeKeyboardCorners {
             state.corners.shadowPaint = paints.shadow
             state.corners.borderPaint = paints.border
             state.corners.colorOsDarkMode = WeTypeWindowHooks.colorOsKeyMaterialDarkMode
+            state.corners.iosKeyShadowEnabled = WeTypeSettings.isIosKeyShadowEnabledXposed()
             state.arguments[0] = state.corners
             state.arguments[1] = button
             try {
@@ -138,6 +140,7 @@ internal object WeTypeKeyboardCorners {
                 state.corners.shadowPaint = null
                 state.corners.borderPaint = null
                 state.corners.colorOsDarkMode = null
+                state.corners.iosKeyShadowEnabled = false
                 state.corners.clearPendingContour()
                 state.busy = false
             }
@@ -179,6 +182,7 @@ internal object WeTypeKeyboardCorners {
                 state.corners.target = null
                 state.corners.backgroundPaint = null
                 state.corners.colorOsDarkMode = null
+                state.corners.iosKeyShadowEnabled = false
                 state.corners.clearPendingContour()
                 state.busy = false
             }

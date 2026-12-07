@@ -28,6 +28,11 @@
     <string name="settings_edge_highlight_style_clear">Clear glass</string>
     <string name="settings_edge_highlight_style_pure">Highlight only</string>
     <string name="settings_edge_highlight_style_legacy">Legacy shadow</string>
+    <string name="settings_ios_key_shadow_title">iOS key bottom drop shadow</string>
+    <string name="settings_ios_key_shadow_desc">Add a crisp 1dp unblurred drop shadow directly beneath each keycap.</string>
+    <string name="settings_preview_backdrop_wallpaper">Wallpaper</string>
+    <string name="settings_preview_backdrop_white">White</string>
+    <string name="settings_preview_backdrop_black">Black</string>
     <string name="settings_invalid_color">Invalid color format. Please use #RRGGBB.</string>
     <string name="settings_root_required">Root permission is required</string>
     <string name="settings_restart_done">WeType restarted</string>

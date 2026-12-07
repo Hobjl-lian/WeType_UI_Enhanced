@@ -1,11 +1,13 @@
 package com.xposed.wetypehook.wetype.graphics
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import kotlin.math.roundToInt
 
 /** Used only for the host's background passes, never as a View's general drawing canvas. */
 internal class WeTypeKeyCornerCanvas : Canvas() {
@@ -14,7 +16,11 @@ internal class WeTypeKeyCornerCanvas : Canvas() {
     var shadowPaint: Paint? = null
     var borderPaint: Paint? = null
     var colorOsDarkMode: Boolean? = null
+    var iosKeyShadowEnabled: Boolean = false
     private val materialFill = Paint()
+    private val iosShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
     private val contour by lazy(LazyThreadSafetyMode.NONE) { WeTypeColorOsMaterial.KeyContour() }
     private val paths = PositionedPathCache()
     private var contourPath: Path? = null
@@ -51,21 +57,47 @@ internal class WeTypeKeyCornerCanvas : Canvas() {
         }
         val positionedPath = paths.getOrNull(left, top, width, height, rx)
         val path = positionedPath ?: paths.getGeometry(width, height, rx)
+        val drawIosShadow = iosKeyShadowEnabled && darkMode == null && paint === backgroundPaint && fill.alpha > 0
         if (darkMode != null) {
             contourPath = path
             contourBounds.set(left, top, right, bottom)
             contourPathAtOrigin = positionedPath == null
         }
         if (positionedPath != null) {
+            if (drawIosShadow) drawIosKeyDropShadow(canvas, positionedPath, height, fill.color)
             canvas.drawPath(positionedPath, fill)
             return
         }
         val checkpoint = canvas.save()
         try {
             canvas.translate(left, top)
+            if (drawIosShadow) drawIosKeyDropShadow(canvas, path, height, fill.color)
             canvas.drawPath(path, fill)
         } finally {
             canvas.restoreToCount(checkpoint)
+        }
+    }
+
+    /**
+     * iOS 风格底部 1dp 实体微投影：用 clipOutPath 抠掉按键主体内部，只保留贴合底边弧度的
+     * 实体落影，半透明键帽内部完全不被染灰。
+     */
+    private fun drawIosKeyDropShadow(canvas: Canvas, keyPath: Path, keyHeight: Float, keyColor: Int) {
+        val keyAlpha = Color.alpha(keyColor) / 255f
+        if (keyAlpha <= 0.02f) return
+        val luminance = (0.299f * Color.red(keyColor) + 0.587f * Color.green(keyColor) + 0.114f * Color.blue(keyColor)) / 255f
+        val baseShadowAlpha = if (luminance < 0.5f) 0.44f else 0.22f
+        val alpha = (baseShadowAlpha * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
+        if (alpha == 0) return
+        val offsetY = (keyHeight * 0.026f).coerceIn(1.5f, 3.6f)
+        iosShadowPaint.color = Color.argb(alpha, 0, 0, 0)
+        val saveCount = canvas.save()
+        try {
+            canvas.clipOutPath(keyPath)
+            canvas.translate(0f, offsetY)
+            canvas.drawPath(keyPath, iosShadowPaint)
+        } finally {
+            canvas.restoreToCount(saveCount)
         }
     }
 
