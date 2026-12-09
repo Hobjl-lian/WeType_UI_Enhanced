@@ -61,7 +61,8 @@ internal class WeTypeBloomStrokeDrawable(
     private var intensityScale: Float = 1f,
     private val darkMode: Boolean = context.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES,
-    private var highlightStyle: Int = WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
+    private var highlightStyle: Int = WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE,
+    private var borderLevel: Int = WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL
 ) : Drawable() {
     private val contentPath = Path()
     private val renderedShadows = mutableListOf<RenderedShadow>()
@@ -130,13 +131,16 @@ internal class WeTypeBloomStrokeDrawable(
     fun updateStyle(
         surfaceColor: Int,
         intensityScale: Float,
-        highlightStyle: Int = this.highlightStyle
+        highlightStyle: Int = this.highlightStyle,
+        borderLevel: Int = this.borderLevel
     ) {
         val styleChanged = this.highlightStyle != highlightStyle
-        if (this.surfaceColor == surfaceColor && this.intensityScale == intensityScale && !styleChanged) return
+        val borderChanged = this.borderLevel != borderLevel
+        if (this.surfaceColor == surfaceColor && this.intensityScale == intensityScale && !styleChanged && !borderChanged) return
         this.surfaceColor = surfaceColor
         this.intensityScale = intensityScale
         this.highlightStyle = highlightStyle
+        this.borderLevel = borderLevel
         if (styleChanged && !bounds.isEmpty) {
             rebuild(bounds)
             invalidateSelf()
@@ -150,8 +154,13 @@ internal class WeTypeBloomStrokeDrawable(
         if (darkMode) DARK_MODE_ALPHA_SCALE else 1f
 
     private fun updateHairlinePaint(): Boolean {
-        val targetWidth = dp(HAIRLINE_WIDTH_DP)
-        val baseColor = if (darkMode) HAIRLINE_COLOR_DARK else HAIRLINE_COLOR_LIGHT
+        val (widthDp, lightColor, darkColor) = when (borderLevel) {
+            WeTypeSettings.EDGE_BORDER_SUBTLE -> Triple(HAIRLINE_WIDTH_SUBTLE_DP, HAIRLINE_COLOR_LIGHT_SUBTLE, HAIRLINE_COLOR_DARK_SUBTLE)
+            WeTypeSettings.EDGE_BORDER_CRISP -> Triple(HAIRLINE_WIDTH_CRISP_DP, HAIRLINE_COLOR_LIGHT_CRISP, HAIRLINE_COLOR_DARK_CRISP)
+            else -> Triple(HAIRLINE_WIDTH_STANDARD_DP, HAIRLINE_COLOR_LIGHT_STANDARD, HAIRLINE_COLOR_DARK_STANDARD)
+        }
+        val targetWidth = dp(widthDp)
+        val baseColor = if (darkMode) darkColor else lightColor
         val hairlineScale = (drawableAlpha / 255f) * intensityScale.coerceIn(0f, 1.4f)
         val targetColor = if (highlightStyle == WeTypeSettings.EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS) {
             scaleColorAlpha(baseColor, hairlineScale)
@@ -325,10 +334,16 @@ internal class WeTypeBloomStrokeDrawable(
         // The highlight reads much brighter on dark keyboards, so dim every shadow layer's opacity
         // in night mode (mirrors the previous bloom behaviour).
         private const val DARK_MODE_ALPHA_SCALE = 0.25f
-        // 清透玻璃发丝轮廓线（clipped to contentPath，实际可见宽度约 0.5dp，干净利落不发灰）。
-        private const val HAIRLINE_WIDTH_DP = 1.0f
-        private const val HAIRLINE_COLOR_LIGHT = 0x18000000
-        private const val HAIRLINE_COLOR_DARK = 0x26FFFFFF
+        // 清透玻璃三档发丝轮廓线（clipped to contentPath，实际可见宽度约一半，干净利落不发灰）。
+        private const val HAIRLINE_WIDTH_SUBTLE_DP = 0.7f
+        private const val HAIRLINE_COLOR_LIGHT_SUBTLE = 0x10000000
+        private const val HAIRLINE_COLOR_DARK_SUBTLE = 0x1AFFFFFF
+        private const val HAIRLINE_WIDTH_STANDARD_DP = 1.0f
+        private const val HAIRLINE_COLOR_LIGHT_STANDARD = 0x18000000
+        private const val HAIRLINE_COLOR_DARK_STANDARD = 0x26FFFFFF
+        private const val HAIRLINE_WIDTH_CRISP_DP = 1.4f
+        private const val HAIRLINE_COLOR_LIGHT_CRISP = 0x28000000
+        private const val HAIRLINE_COLOR_DARK_CRISP = 0x3AFFFFFF
 
         private val BOX_SHADOWS_HIGHLIGHT_ONLY = listOf(
             BoxShadow(inset = true, offsetX = 2f, offsetY = 2f, blur = 0.25f, spread = -1.5f, color = 0xB3FFFFFF.toInt()),

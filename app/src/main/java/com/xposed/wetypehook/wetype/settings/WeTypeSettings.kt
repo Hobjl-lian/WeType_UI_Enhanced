@@ -32,8 +32,11 @@ object WeTypeSettings {
     private const val KEY_EDGE_HIGHLIGHT_ENABLED = "edge_highlight_enabled"
     private const val KEY_EDGE_HIGHLIGHT_INTENSITY = "edge_highlight_intensity"
     private const val KEY_EDGE_HIGHLIGHT_STYLE = "edge_highlight_style"
+    private const val KEY_EDGE_HIGHLIGHT_BORDER_LEVEL = "edge_highlight_border_level"
     private const val KEY_IOS_KEY_SHADOW = "ios_key_shadow"
+    private const val KEY_IOS_KEY_SHADOW_INTENSITY = "ios_key_shadow_intensity"
     private const val KEY_FUNCTION_KEY_TINT = "function_key_tint"
+    private const val KEY_FUNCTION_KEY_TINT_INTENSITY = "function_key_tint_intensity"
     private const val KEY_KEY_OPACITY = "key_opacity"
     private const val KEY_KEY_OPACITY_MIGRATED = "key_opacity_migrated"
     // Keep the original suffix so legacy appearance values migrate without translation.
@@ -79,8 +82,17 @@ object WeTypeSettings {
     const val EDGE_HIGHLIGHT_STYLE_PURE_HIGHLIGHT = 1
     const val EDGE_HIGHLIGHT_STYLE_LEGACY_SHADOW = 2
     const val DEFAULT_EDGE_HIGHLIGHT_STYLE = EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS
+    /** 清透玻璃描边分档：0=极淡，1=标准，2=清晰。 */
+    const val EDGE_BORDER_SUBTLE = 0
+    const val EDGE_BORDER_STANDARD = 1
+    const val EDGE_BORDER_CRISP = 2
+    const val DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL = EDGE_BORDER_STANDARD
     const val DEFAULT_IOS_KEY_SHADOW = true
+    const val DEFAULT_IOS_KEY_SHADOW_INTENSITY = 100
+    const val MAX_IOS_KEY_SHADOW_INTENSITY = 200
     const val DEFAULT_FUNCTION_KEY_TINT = true
+    const val DEFAULT_FUNCTION_KEY_TINT_INTENSITY = 100
+    const val MAX_FUNCTION_KEY_TINT_INTENSITY = 200
     const val DEFAULT_CANDIDATE_BACKGROUND_ALPHA = 150
     const val DEFAULT_CANDIDATE_BACKGROUND_CORNER = 60f
     const val MAX_CANDIDATE_BACKGROUND_CORNER = 60
@@ -97,7 +109,7 @@ object WeTypeSettings {
     const val DEFAULT_CLIPBOARD_UNLIMITED_TEXT_LENGTH = true
     const val DEFAULT_BACKGROUND_IMAGE_ENABLED = false
     const val DEFAULT_BACKGROUND_IMAGE_PATH = ""
-    const val DEFAULT_BACKGROUND_IMAGE_CROP = "0,0,1,1"
+    const val DEFAULT_BACKGROUND_IMAGE_CROP = "0.0000,0.0000,1.0000,1.0000"
     const val DEFAULT_BACKGROUND_IMAGE_OPACITY = 255
     const val DEFAULT_BACKGROUND_IMAGE_BLUR = 50
     const val DEFAULT_BACKGROUND_IMAGE_DIM = 0
@@ -134,8 +146,11 @@ object WeTypeSettings {
         val edgeHighlightEnabled: Boolean,
         val edgeHighlightIntensity: Int,
         val edgeHighlightStyle: Int = DEFAULT_EDGE_HIGHLIGHT_STYLE,
+        val edgeHighlightBorderLevel: Int = DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL,
         val iosKeyShadowEnabled: Boolean = DEFAULT_IOS_KEY_SHADOW,
+        val iosKeyShadowIntensity: Int = DEFAULT_IOS_KEY_SHADOW_INTENSITY,
         val functionKeyTintEnabled: Boolean = DEFAULT_FUNCTION_KEY_TINT,
+        val functionKeyTintIntensity: Int = DEFAULT_FUNCTION_KEY_TINT_INTENSITY,
         val candidateBackgroundAlpha: Int,
         val candidateBackgroundCorner: Float,
         val candidateBackgroundLeftMarginDp: Int,
@@ -384,31 +399,45 @@ object WeTypeSettings {
 
     fun isIosKeyShadowEnabledXposed(): Boolean = readSnapshotXposed().iosKeyShadowEnabled
 
+    fun getIosKeyShadowIntensityXposed(): Int =
+        readSnapshotXposed().iosKeyShadowIntensity.coerceIn(0, MAX_IOS_KEY_SHADOW_INTENSITY)
+
     fun isFunctionKeyTintEnabledXposed(resources: Resources? = null): Boolean =
         readSnapshotXposed(resources).functionKeyTintEnabled
+
+    fun getFunctionKeyTintIntensityXposed(resources: Resources? = null): Int =
+        readSnapshotXposed(resources).functionKeyTintIntensity.coerceIn(0, MAX_FUNCTION_KEY_TINT_INTENSITY)
 
     /**
      * 基于字母键底色推导 iOS 风格功能键底色（浅色微冷灰、深色更沉通透），
      * 宿主渲染与设置页预览共用同一套算法。
      */
-    fun deriveFunctionKeyColor(baseColor: Int, isDark: Boolean): Int {
+    fun deriveFunctionKeyColor(
+        baseColor: Int,
+        isDark: Boolean,
+        intensityPercent: Int = DEFAULT_FUNCTION_KEY_TINT_INTENSITY
+    ): Int {
+        val scale = (intensityPercent.coerceIn(0, MAX_FUNCTION_KEY_TINT_INTENSITY) / 100f)
+        if (scale <= 0.001f) return baseColor
         val alpha = Color.alpha(baseColor)
         val r = Color.red(baseColor)
         val g = Color.green(baseColor)
         val b = Color.blue(baseColor)
         return if (isDark) {
-            val factor = 0.64f
-            val nr = (r * factor + 28f * (1f - factor)).roundToInt().coerceIn(0, 255)
-            val ng = (g * factor + 28f * (1f - factor)).roundToInt().coerceIn(0, 255)
-            val nb = (b * factor + 32f * (1f - factor)).roundToInt().coerceIn(0, 255)
-            val na = (alpha * 0.90f).roundToInt().coerceIn(0, 255)
+            val blend = (0.36f * scale).coerceIn(0f, 0.72f)
+            val nr = (r * (1f - blend) + 28f * blend).roundToInt().coerceIn(0, 255)
+            val ng = (g * (1f - blend) + 28f * blend).roundToInt().coerceIn(0, 255)
+            val nb = (b * (1f - blend) + 32f * blend).roundToInt().coerceIn(0, 255)
+            val alphaFactor = (1f - 0.10f * scale).coerceIn(0.75f, 1f)
+            val na = (alpha * alphaFactor).roundToInt().coerceIn(0, 255)
             Color.argb(na, nr, ng, nb)
         } else {
-            val blend = 0.22f
+            val blend = (0.22f * scale).coerceIn(0f, 0.55f)
             val nr = (r * (1f - blend) + 172f * blend).roundToInt().coerceIn(0, 255)
             val ng = (g * (1f - blend) + 179f * blend).roundToInt().coerceIn(0, 255)
             val nb = (b * (1f - blend) + 190f * blend).roundToInt().coerceIn(0, 255)
-            val na = (alpha * 0.92f).roundToInt().coerceIn(0, 255)
+            val alphaFactor = (1f - 0.08f * scale).coerceIn(0.78f, 1f)
+            val na = (alpha * alphaFactor).roundToInt().coerceIn(0, 255)
             Color.argb(na, nr, ng, nb)
         }
     }
@@ -497,8 +526,11 @@ object WeTypeSettings {
             putValue(KEY_EDGE_HIGHLIGHT_ENABLED, snapshot.edgeHighlightEnabled)
             putValue(KEY_EDGE_HIGHLIGHT_INTENSITY, snapshot.edgeHighlightIntensity)
             putValue(KEY_EDGE_HIGHLIGHT_STYLE, snapshot.edgeHighlightStyle)
+            putValue(KEY_EDGE_HIGHLIGHT_BORDER_LEVEL, snapshot.edgeHighlightBorderLevel)
             putValue(KEY_IOS_KEY_SHADOW, snapshot.iosKeyShadowEnabled)
+            putValue(KEY_IOS_KEY_SHADOW_INTENSITY, snapshot.iosKeyShadowIntensity)
             putValue(KEY_FUNCTION_KEY_TINT, snapshot.functionKeyTintEnabled)
+            putValue(KEY_FUNCTION_KEY_TINT_INTENSITY, snapshot.functionKeyTintIntensity)
             putValue(KEY_CANDIDATE_BACKGROUND_ALPHA, snapshot.candidateBackgroundAlpha)
             putValue(KEY_CANDIDATE_BACKGROUND_CORNER, snapshot.candidateBackgroundCorner)
             putValue(KEY_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP, snapshot.candidateBackgroundLeftMarginDp)
@@ -590,8 +622,11 @@ object WeTypeSettings {
             edgeHighlightEnabled = getBoolean(KEY_EDGE_HIGHLIGHT_ENABLED, DEFAULT_EDGE_HIGHLIGHT_ENABLED),
             edgeHighlightIntensity = getInt(KEY_EDGE_HIGHLIGHT_INTENSITY, DEFAULT_EDGE_HIGHLIGHT_INTENSITY),
             edgeHighlightStyle = getInt(KEY_EDGE_HIGHLIGHT_STYLE, DEFAULT_EDGE_HIGHLIGHT_STYLE),
+            edgeHighlightBorderLevel = getInt(KEY_EDGE_HIGHLIGHT_BORDER_LEVEL, DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL),
             iosKeyShadowEnabled = getBoolean(KEY_IOS_KEY_SHADOW, DEFAULT_IOS_KEY_SHADOW),
+            iosKeyShadowIntensity = getInt(KEY_IOS_KEY_SHADOW_INTENSITY, DEFAULT_IOS_KEY_SHADOW_INTENSITY),
             functionKeyTintEnabled = getBoolean(KEY_FUNCTION_KEY_TINT, DEFAULT_FUNCTION_KEY_TINT),
+            functionKeyTintIntensity = getInt(KEY_FUNCTION_KEY_TINT_INTENSITY, DEFAULT_FUNCTION_KEY_TINT_INTENSITY),
             candidateBackgroundAlpha = getInt(KEY_CANDIDATE_BACKGROUND_ALPHA, DEFAULT_CANDIDATE_BACKGROUND_ALPHA),
             candidateBackgroundCorner = getFloat(KEY_CANDIDATE_BACKGROUND_CORNER, DEFAULT_CANDIDATE_BACKGROUND_CORNER),
             candidateBackgroundLeftMarginDp = getInt(KEY_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP, DEFAULT_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP),
@@ -680,6 +715,9 @@ object WeTypeSettings {
         keyCornerRadius = keyCornerRadius.coerceIn(0, MAX_KEY_CORNER_RADIUS),
         edgeHighlightIntensity = edgeHighlightIntensity.coerceIn(0, 200),
         edgeHighlightStyle = edgeHighlightStyle.coerceIn(EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS, EDGE_HIGHLIGHT_STYLE_LEGACY_SHADOW),
+        edgeHighlightBorderLevel = edgeHighlightBorderLevel.coerceIn(EDGE_BORDER_SUBTLE, EDGE_BORDER_CRISP),
+        iosKeyShadowIntensity = iosKeyShadowIntensity.coerceIn(0, MAX_IOS_KEY_SHADOW_INTENSITY),
+        functionKeyTintIntensity = functionKeyTintIntensity.coerceIn(0, MAX_FUNCTION_KEY_TINT_INTENSITY),
         candidateBackgroundAlpha = candidateBackgroundAlpha.coerceIn(0, 255),
         candidateBackgroundCorner = candidateBackgroundCorner.coerceIn(0f, MAX_CANDIDATE_BACKGROUND_CORNER.toFloat()),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.coerceIn(0, 64),
@@ -737,8 +775,11 @@ object WeTypeSettings {
         edgeHighlightEnabled = DEFAULT_EDGE_HIGHLIGHT_ENABLED,
         edgeHighlightIntensity = DEFAULT_EDGE_HIGHLIGHT_INTENSITY,
         edgeHighlightStyle = DEFAULT_EDGE_HIGHLIGHT_STYLE,
+        edgeHighlightBorderLevel = DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL,
         iosKeyShadowEnabled = DEFAULT_IOS_KEY_SHADOW,
+        iosKeyShadowIntensity = DEFAULT_IOS_KEY_SHADOW_INTENSITY,
         functionKeyTintEnabled = DEFAULT_FUNCTION_KEY_TINT,
+        functionKeyTintIntensity = DEFAULT_FUNCTION_KEY_TINT_INTENSITY,
         candidateBackgroundAlpha = DEFAULT_CANDIDATE_BACKGROUND_ALPHA,
         candidateBackgroundCorner = DEFAULT_CANDIDATE_BACKGROUND_CORNER,
         candidateBackgroundLeftMarginDp = DEFAULT_CANDIDATE_BACKGROUND_LEFT_MARGIN_DP,

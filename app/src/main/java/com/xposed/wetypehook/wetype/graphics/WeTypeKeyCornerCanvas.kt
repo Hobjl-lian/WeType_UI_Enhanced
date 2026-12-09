@@ -17,6 +17,7 @@ internal class WeTypeKeyCornerCanvas : Canvas() {
     var borderPaint: Paint? = null
     var colorOsDarkMode: Boolean? = null
     var iosKeyShadowEnabled: Boolean = false
+    var iosKeyShadowIntensity: Float = 1f
     private val materialFill = Paint()
     private val iosShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -84,10 +85,10 @@ internal class WeTypeKeyCornerCanvas : Canvas() {
      */
     private fun drawIosKeyDropShadow(canvas: Canvas, keyPath: Path, keyHeight: Float, keyColor: Int) {
         val keyAlpha = Color.alpha(keyColor) / 255f
-        if (keyAlpha <= 0.02f) return
+        if (keyAlpha <= 0.02f || iosKeyShadowIntensity <= 0.001f) return
         val luminance = (0.299f * Color.red(keyColor) + 0.587f * Color.green(keyColor) + 0.114f * Color.blue(keyColor)) / 255f
         val baseShadowAlpha = if (luminance < 0.5f) 0.44f else 0.22f
-        val alpha = (baseShadowAlpha * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
+        val alpha = (baseShadowAlpha * iosKeyShadowIntensity * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
         if (alpha == 0) return
         val offsetY = (keyHeight * 0.026f).coerceIn(1.5f, 3.6f)
         iosShadowPaint.color = Color.argb(alpha, 0, 0, 0)

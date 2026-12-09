@@ -117,6 +117,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.xposed.wetypehook.ui.TabRowWithContour
+import com.xposed.wetypehook.ui.WeTypeKeyboardPreviewSection
+import com.xposed.wetypehook.ui.WeTypeKeyboardPreviewState
 import com.xposed.wetypehook.wetype.graphics.MAX_CROP_ZOOM
 import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageSpec
 import com.xposed.wetypehook.wetype.graphics.WeTypeBackgroundImageStore
@@ -492,8 +494,11 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
     var edgeHighlightEnabled by mutableStateOf(snapshot.edgeHighlightEnabled)
     var edgeHighlightIntensity by mutableIntStateOf(snapshot.edgeHighlightIntensity)
     var edgeHighlightStyle by mutableIntStateOf(snapshot.edgeHighlightStyle)
+    var edgeHighlightBorderLevel by mutableIntStateOf(snapshot.edgeHighlightBorderLevel)
     var iosKeyShadowEnabled by mutableStateOf(snapshot.iosKeyShadowEnabled)
+    var iosKeyShadowIntensity by mutableIntStateOf(snapshot.iosKeyShadowIntensity)
     var functionKeyTintEnabled by mutableStateOf(snapshot.functionKeyTintEnabled)
+    var functionKeyTintIntensity by mutableIntStateOf(snapshot.functionKeyTintIntensity)
     var candidateBackgroundAlpha by mutableIntStateOf(snapshot.candidateBackgroundAlpha)
     var candidateBackgroundCorner by mutableIntStateOf(snapshot.candidateBackgroundCorner.roundToInt())
     var candidateBackgroundLeftMarginDp by mutableStateOf(snapshot.candidateBackgroundLeftMarginDp.toString())
@@ -548,8 +553,11 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
         edgeHighlightEnabled = edgeHighlightEnabled,
         edgeHighlightIntensity = edgeHighlightIntensity,
         edgeHighlightStyle = edgeHighlightStyle,
+        edgeHighlightBorderLevel = edgeHighlightBorderLevel,
         iosKeyShadowEnabled = iosKeyShadowEnabled,
+        iosKeyShadowIntensity = iosKeyShadowIntensity,
         functionKeyTintEnabled = functionKeyTintEnabled,
+        functionKeyTintIntensity = functionKeyTintIntensity,
         candidateBackgroundAlpha = candidateBackgroundAlpha,
         candidateBackgroundCorner = candidateBackgroundCorner.toFloat(),
         candidateBackgroundLeftMarginDp = candidateBackgroundLeftMarginDp.toInt(),
@@ -592,8 +600,11 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     put("edgeHighlightEnabled", draft.edgeHighlightEnabled)
                     put("edgeHighlightIntensity", draft.edgeHighlightIntensity)
                     put("edgeHighlightStyle", draft.edgeHighlightStyle)
+                    put("edgeHighlightBorderLevel", draft.edgeHighlightBorderLevel)
                     put("iosKeyShadowEnabled", draft.iosKeyShadowEnabled)
+                    put("iosKeyShadowIntensity", draft.iosKeyShadowIntensity)
                     put("functionKeyTintEnabled", draft.functionKeyTintEnabled)
+                    put("functionKeyTintIntensity", draft.functionKeyTintIntensity)
                     put("candidateBackgroundAlpha", draft.candidateBackgroundAlpha)
                     put("candidateBackgroundCorner", draft.candidateBackgroundCorner)
                     put("candidateBackgroundLeftMarginDp", draft.candidateBackgroundLeftMarginDp)
@@ -621,8 +632,11 @@ private class AppearanceDraft(snapshot: WeTypeSettings.Snapshot) {
                     edgeHighlightEnabled = values["edgeHighlightEnabled"] as Boolean
                     edgeHighlightIntensity = values["edgeHighlightIntensity"] as Int
                     edgeHighlightStyle = (values["edgeHighlightStyle"] as? Int) ?: WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_STYLE
+                    edgeHighlightBorderLevel = (values["edgeHighlightBorderLevel"] as? Int) ?: WeTypeSettings.DEFAULT_EDGE_HIGHLIGHT_BORDER_LEVEL
                     iosKeyShadowEnabled = (values["iosKeyShadowEnabled"] as? Boolean) ?: WeTypeSettings.DEFAULT_IOS_KEY_SHADOW
+                    iosKeyShadowIntensity = (values["iosKeyShadowIntensity"] as? Int) ?: WeTypeSettings.DEFAULT_IOS_KEY_SHADOW_INTENSITY
                     functionKeyTintEnabled = (values["functionKeyTintEnabled"] as? Boolean) ?: WeTypeSettings.DEFAULT_FUNCTION_KEY_TINT
+                    functionKeyTintIntensity = (values["functionKeyTintIntensity"] as? Int) ?: WeTypeSettings.DEFAULT_FUNCTION_KEY_TINT_INTENSITY
                     candidateBackgroundAlpha = values["candidateBackgroundAlpha"] as Int
                     candidateBackgroundCorner = values["candidateBackgroundCorner"] as Int
                     candidateBackgroundLeftMarginDp = values["candidateBackgroundLeftMarginDp"] as String
@@ -1042,19 +1056,22 @@ private fun WeTypeSettingsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 )
-                PreviewSection(
+                val previewState = WeTypeKeyboardPreviewState(
                     glassOverrides = draft.previewGlassOverrides,
                     hyperMaterialEnabled = hyperMaterialEnabled,
                     colorOsEffects = activeColorOsEffects,
-                    color = effectiveColor(WeTypeSettings.BACKGROUND_COLOR_ID),
+                    backgroundColor = effectiveColor(WeTypeSettings.BACKGROUND_COLOR_ID),
                     blurRadius = draft.blurRadius,
                     cornerRadius = draft.cornerRadius,
                     keyCornerRadius = draft.keyCornerRadius,
                     edgeHighlightEnabled = draft.edgeHighlightEnabled,
                     edgeHighlightIntensity = draft.edgeHighlightIntensity,
                     edgeHighlightStyle = draft.edgeHighlightStyle,
+                    edgeHighlightBorderLevel = draft.edgeHighlightBorderLevel,
                     iosKeyShadowEnabled = draft.iosKeyShadowEnabled,
+                    iosKeyShadowIntensity = draft.iosKeyShadowIntensity,
                     functionKeyTintEnabled = draft.functionKeyTintEnabled,
+                    functionKeyTintIntensity = draft.functionKeyTintIntensity,
                     lightKeyColor = keyColorValue(false),
                     darkKeyColor = keyColorValue(true),
                     themeColor = effectiveColor("theme_color"),
@@ -1075,6 +1092,29 @@ private fun WeTypeSettingsScreen(
                     backgroundImageDim = backgroundImageDim,
                     backgroundImageDarkDim = backgroundImageDarkDim,
                     backgroundImageScaleMode = backgroundImageScaleMode
+                )
+                WeTypeKeyboardPreviewSection(
+                    state = previewState,
+                    hyperMaterialOverlay = { overlayMod ->
+                        HyperMaterialPreview(
+                            overrides = previewState.glassOverrides,
+                            tintColor = previewState.backgroundColor,
+                            isDark = previewState.isDark,
+                            cornerRadius = previewState.cornerRadius,
+                            modifier = overlayMod
+                        )
+                    },
+                    bloomModifier = { previewCorner, bloomEnabled ->
+                        Modifier.weTypePreviewBloom(
+                            color = previewState.backgroundColor,
+                            cornerRadius = previewCorner,
+                            edgeHighlightEnabled = bloomEnabled,
+                            edgeHighlightIntensity = previewState.edgeHighlightIntensity,
+                            edgeHighlightStyle = previewState.edgeHighlightStyle,
+                            edgeHighlightBorderLevel = previewState.edgeHighlightBorderLevel,
+                            isDark = previewState.isDark
+                        )
+                    }
                 )
             }
         }
@@ -1244,35 +1284,33 @@ private fun WeTypeSettingsScreen(
                         )
 
                         if (draft.edgeHighlightEnabled) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .alpha(if (customBackgroundEffectsEnabled) 1f else 0.38f)
-                                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.settings_edge_highlight_style_title),
-                                    style = MiuixTheme.textStyles.body1,
-                                    color = MiuixTheme.colorScheme.onSurface
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                TabRowWithContour(
-                                    tabs = listOf(
-                                        stringResource(R.string.settings_edge_highlight_style_clear),
-                                        stringResource(R.string.settings_edge_highlight_style_pure),
-                                        stringResource(R.string.settings_edge_highlight_style_legacy)
+                            HorizontalDivider()
+                            MiuixOptionPreference(
+                                title = stringResource(R.string.settings_edge_highlight_style_title),
+                                options = listOf(
+                                    stringResource(R.string.settings_edge_highlight_style_clear),
+                                    stringResource(R.string.settings_edge_highlight_style_pure),
+                                    stringResource(R.string.settings_edge_highlight_style_legacy)
+                                ),
+                                selectedIndex = draft.edgeHighlightStyle.coerceIn(0, 2),
+                                enabled = customBackgroundEffectsEnabled,
+                                onSelect = { draft.edgeHighlightStyle = it }
+                            )
+                            if (draft.edgeHighlightStyle == WeTypeSettings.EDGE_HIGHLIGHT_STYLE_CLEAR_GLASS) {
+                                HorizontalDivider()
+                                MiuixOptionPreference(
+                                    title = stringResource(R.string.settings_edge_border_level_title),
+                                    options = listOf(
+                                        stringResource(R.string.settings_edge_border_subtle),
+                                        stringResource(R.string.settings_edge_border_standard),
+                                        stringResource(R.string.settings_edge_border_crisp)
                                     ),
-                                    selectedTabIndex = draft.edgeHighlightStyle.coerceIn(0, 2),
-                                    onTabSelected = {
-                                        if (customBackgroundEffectsEnabled) {
-                                            draft.edgeHighlightStyle = it
-                                        }
-                                    },
-                                    height = 36.dp,
-                                    itemSpacing = 2.dp,
-                                    modifier = Modifier.fillMaxWidth()
+                                    selectedIndex = draft.edgeHighlightBorderLevel.coerceIn(0, 2),
+                                    enabled = customBackgroundEffectsEnabled,
+                                    onSelect = { draft.edgeHighlightBorderLevel = it }
                                 )
                             }
+                            HorizontalDivider()
                             SliderPreferenceItem(
                                 title = stringResource(R.string.settings_edge_highlight_intensity_title),
                                 enabled = customBackgroundEffectsEnabled,
@@ -1317,6 +1355,17 @@ private fun WeTypeSettingsScreen(
                             onCheckedChange = { draft.iosKeyShadowEnabled = it }
                         )
 
+                        if (draft.iosKeyShadowEnabled) {
+                            SliderPreferenceItem(
+                                title = stringResource(R.string.settings_ios_key_shadow_intensity_title),
+                                value = draft.iosKeyShadowIntensity.toFloat(),
+                                range = 0f..WeTypeSettings.MAX_IOS_KEY_SHADOW_INTENSITY.toFloat(),
+                                step = 10f,
+                                format = { "${it.roundToInt()}%" },
+                                onValueChange = { draft.iosKeyShadowIntensity = it.roundToInt() }
+                            )
+                        }
+
                         HorizontalDivider()
 
                         MiuixSwitchWidget(
@@ -1325,6 +1374,17 @@ private fun WeTypeSettingsScreen(
                             checked = draft.functionKeyTintEnabled,
                             onCheckedChange = { draft.functionKeyTintEnabled = it }
                         )
+
+                        if (draft.functionKeyTintEnabled) {
+                            SliderPreferenceItem(
+                                title = stringResource(R.string.settings_function_key_tint_intensity_title),
+                                value = draft.functionKeyTintIntensity.toFloat(),
+                                range = 0f..WeTypeSettings.MAX_FUNCTION_KEY_TINT_INTENSITY.toFloat(),
+                                step = 10f,
+                                format = { "${it.roundToInt()}%" },
+                                onValueChange = { draft.functionKeyTintIntensity = it.roundToInt() }
+                            )
+                        }
 
                         HorizontalDivider()
 
@@ -1417,6 +1477,11 @@ private fun WeTypeSettingsScreen(
                             onCheckedChange = { followSystemFont = it }
                         )
                         HorizontalDivider()
+                        val fontWeightLight = stringResource(R.string.settings_font_weight_light)
+                        val fontWeightRegular = stringResource(R.string.settings_font_weight_regular)
+                        val fontWeightMedium = stringResource(R.string.settings_font_weight_medium)
+                        val fontWeightSemibold = stringResource(R.string.settings_font_weight_semibold)
+                        val fontWeightBold = stringResource(R.string.settings_font_weight_bold)
                         SliderPreferenceItem(
                             title = stringResource(R.string.settings_font_weight_title),
                             value = fontWeight.toFloat(),
@@ -1426,11 +1491,11 @@ private fun WeTypeSettingsScreen(
                             format = { raw ->
                                 val w = raw.roundToInt()
                                 val label = when {
-                                    w <= 350 -> "细"
-                                    w <= 425 -> "标准"
-                                    w <= 525 -> "中等"
-                                    w <= 625 -> "半粗"
-                                    else -> "粗体"
+                                    w <= 350 -> fontWeightLight
+                                    w <= 425 -> fontWeightRegular
+                                    w <= 525 -> fontWeightMedium
+                                    w <= 625 -> fontWeightSemibold
+                                    else -> fontWeightBold
                                 }
                                 "$w · $label"
                             },
@@ -2072,576 +2137,57 @@ private fun ModuleActivationTag(
 }
 
 @Composable
-private fun PreviewSection(
-    glassOverrides: GlassMaterialOverrides,
-    hyperMaterialEnabled: Boolean,
-    colorOsEffects: WeTypeColorOsMaterial.Effects?,
-    color: Int,
-    blurRadius: Int,
-    cornerRadius: Int,
-    keyCornerRadius: Int,
-    edgeHighlightEnabled: Boolean,
-    edgeHighlightIntensity: Int,
-    edgeHighlightStyle: Int,
-    iosKeyShadowEnabled: Boolean,
-    functionKeyTintEnabled: Boolean,
-    lightKeyColor: Int,
-    darkKeyColor: Int,
-    themeColor: Int,
-    candidateColor: Int,
-    iconColor: Int,
-    toolbarIconBgOpacity: Int,
-    candidateBackgroundAlpha: Int,
-    candidateBackgroundCorner: Int,
-    candidateLeftMarginDp: Int,
-    pinyinLeftMarginDp: Int,
-    followSystemFont: Boolean,
-    fontWeight: Int,
-    isDark: Boolean,
-    backgroundImage: ImageBitmap?,
-    backgroundImageOpacity: Int,
-    backgroundImageDim: Int,
-    backgroundImageDarkDim: Int,
-    backgroundImageScaleMode: Int
+private fun MiuixOptionPreference(
+    title: String,
+    options: List<String>,
+    selectedIndex: Int,
+    enabled: Boolean = true,
+    onSelect: (Int) -> Unit
 ) {
-    var previewBackdropMode by rememberSaveable { mutableIntStateOf(0) }
-    Column(
-        modifier = Modifier.padding(bottom = 16.dp)
+    var showDialog by remember { mutableStateOf(false) }
+    val currentLabel = options.getOrElse(selectedIndex) { options.firstOrNull().orEmpty() }
+    ArrowPreference(
+        title = title,
+        summary = currentLabel,
+        enabled = enabled,
+        onClick = { if (enabled) showDialog = true }
+    )
+    OverlayDialog(
+        show = showDialog,
+        title = title,
+        onDismissRequest = { showDialog = false }
     ) {
-        Card(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            insideMargin = PaddingValues(0.dp),
-            colors = CardDefaults.defaultColors(
-                color = ComposeColor.Transparent
-            )
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                when (previewBackdropMode) {
-                    1 -> Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(ComposeColor.White)
-                    )
-                    2 -> Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(ComposeColor(0xFF0E0E10))
-                    )
-                    else -> Image(
-                        painter = painterResource(R.drawable.natural_texture_004),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                }
-                Column {
-                    // 预览底图切换条（壁纸 / 纯白 / 纯黑），方便模拟纯白 APP 效果。
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, top = 10.dp, end = 16.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        val backdropLabels = listOf(
-                            stringResource(R.string.settings_preview_backdrop_wallpaper),
-                            stringResource(R.string.settings_preview_backdrop_white),
-                            stringResource(R.string.settings_preview_backdrop_black)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (previewBackdropMode == 1) {
-                                        ComposeColor.Black.copy(alpha = 0.08f)
-                                    } else {
-                                        ComposeColor.Black.copy(alpha = 0.35f)
-                                    }
-                                )
-                                .padding(2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            backdropLabels.forEachIndexed { idx, label ->
-                                val selected = previewBackdropMode == idx
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            when {
-                                                selected && previewBackdropMode == 1 -> ComposeColor.White
-                                                selected -> ComposeColor.White.copy(alpha = 0.28f)
-                                                else -> ComposeColor.Transparent
-                                            }
-                                        )
-                                        .clickable { previewBackdropMode = idx }
-                                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (previewBackdropMode == 1) {
-                                            ComposeColor.Black.copy(alpha = if (selected) 0.9f else 0.55f)
-                                        } else {
-                                            ComposeColor.White.copy(alpha = if (selected) 0.95f else 0.7f)
-                                        },
-                                        style = MiuixTheme.textStyles.footnote1
-                                    )
-                                }
-                            }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                BasicComponent(
+                    title = label,
+                    titleColor = if (selected) {
+                        BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.primary)
+                    } else {
+                        BasicComponentDefaults.titleColor()
+                    },
+                    endActions = {
+                        if (selected) {
+                            Icon(
+                                imageVector = MiuixIcons.Ok,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.primary
+                            )
                         }
+                    },
+                    onClick = {
+                        onSelect(index)
+                        showDialog = false
                     }
-                    PreviewCard(
-                        glassOverrides = glassOverrides,
-                        hyperMaterialEnabled = hyperMaterialEnabled,
-                        colorOsEffects = colorOsEffects,
-                        color = color,
-                        blurRadius = blurRadius,
-                        cornerRadius = cornerRadius,
-                        keyCornerRadius = keyCornerRadius,
-                        edgeHighlightEnabled = edgeHighlightEnabled,
-                        edgeHighlightIntensity = edgeHighlightIntensity,
-                        edgeHighlightStyle = edgeHighlightStyle,
-                        iosKeyShadowEnabled = iosKeyShadowEnabled,
-                        functionKeyTintEnabled = functionKeyTintEnabled,
-                        previewBackdropMode = previewBackdropMode,
-                        lightKeyColor = lightKeyColor,
-                        darkKeyColor = darkKeyColor,
-                        themeColor = themeColor,
-                        candidateColor = candidateColor,
-                        iconColor = iconColor,
-                        toolbarIconBgOpacity = toolbarIconBgOpacity,
-                        candidateBackgroundAlpha = candidateBackgroundAlpha,
-                        candidateBackgroundCorner = candidateBackgroundCorner,
-                        candidateLeftMarginDp = candidateLeftMarginDp,
-                        pinyinLeftMarginDp = pinyinLeftMarginDp,
-                        followSystemFont = followSystemFont,
-                        fontWeight = fontWeight,
-                        isDark = isDark,
-                        backgroundImage = backgroundImage,
-                        backgroundImageOpacity = backgroundImageOpacity,
-                        backgroundImageDim = backgroundImageDim,
-                        backgroundImageDarkDim = backgroundImageDarkDim,
-                        backgroundImageScaleMode = backgroundImageScaleMode
-                    )
+                )
+                if (index != options.lastIndex) {
+                    HorizontalDivider()
                 }
             }
         }
     }
 }
-
-@Composable
-private fun PreviewCard(
-    glassOverrides: GlassMaterialOverrides,
-    hyperMaterialEnabled: Boolean,
-    colorOsEffects: WeTypeColorOsMaterial.Effects?,
-    color: Int,
-    blurRadius: Int,
-    cornerRadius: Int,
-    keyCornerRadius: Int,
-    edgeHighlightEnabled: Boolean,
-    edgeHighlightIntensity: Int,
-    edgeHighlightStyle: Int,
-    iosKeyShadowEnabled: Boolean,
-    functionKeyTintEnabled: Boolean,
-    previewBackdropMode: Int,
-    lightKeyColor: Int,
-    darkKeyColor: Int,
-    themeColor: Int,
-    candidateColor: Int,
-    iconColor: Int,
-    toolbarIconBgOpacity: Int,
-    candidateBackgroundAlpha: Int,
-    candidateBackgroundCorner: Int,
-    candidateLeftMarginDp: Int,
-    pinyinLeftMarginDp: Int,
-    followSystemFont: Boolean,
-    fontWeight: Int,
-    isDark: Boolean,
-    backgroundImage: ImageBitmap?,
-    backgroundImageOpacity: Int,
-    backgroundImageDim: Int,
-    backgroundImageDarkDim: Int,
-    backgroundImageScaleMode: Int
-) {
-    val context = LocalContext.current
-    val colorOsBlurActive = colorOsEffects?.blur == true
-    val colorOsStrokeActive = colorOsEffects?.stroke == true
-    val displayColor = when {
-        colorOsBlurActive -> WeTypeColorOsMaterial.backgroundTint(isDark)
-        hyperMaterialEnabled && glassOverrides.glass == null -> WeTypeHyperMaterial.fallbackColor(isDark)
-        else -> color
-    }
-    val systemBackgroundActive = hyperMaterialEnabled || colorOsBlurActive
-    val previewBlur = if (colorOsBlurActive) {
-        with(LocalDensity.current) { WeTypeColorOsMaterial.BACKGROUND_BLUR_RADIUS.toDp() }
-    } else {
-        (blurRadius / 3f).coerceAtLeast(0f).dp
-    }
-    val hostAssets = remember(context) {
-        runCatching {
-            val application = context.applicationContext
-            if (application.packageName == "com.tencent.wetype") application.assets
-            else context.createPackageContext("com.tencent.wetype", 0).assets
-        }.getOrNull()
-    }
-    val keyboardFontFamily = remember(context, hostAssets, followSystemFont, fontWeight) {
-        if (followSystemFont) {
-            FontFamily.Default
-        } else {
-            SfSymbols.getTypeface(context.assets, weight = fontWeight, hostAssets = hostAssets)
-                ?.let { FontFamily(it) } ?: FontFamily.Default
-        }
-    }
-    val secondaryFontFamily = remember(context, hostAssets, followSystemFont, fontWeight) {
-        if (followSystemFont) {
-            FontFamily.Default
-        } else {
-            val lightWeight = (fontWeight - 50).coerceAtLeast(WeTypeSettings.MIN_FONT_WEIGHT)
-            SfSymbols.getTypeface(context.assets, weight = lightWeight, hostAssets = hostAssets)
-                ?.let { FontFamily(it) } ?: keyboardFontFamily
-        }
-    }
-    val previewCornerValue = cornerRadius.coerceIn(0, WeTypeSettings.MAX_CORNER_RADIUS)
-    val previewCorner = previewCornerValue.dp
-    val previewMinHeight = maxOf(108.dp, (previewCornerValue * 2).dp)
-    val previewShape = ContinuousRoundedRectangle(
-        topStart = CornerSize(previewCorner),
-        topEnd = CornerSize(previewCorner),
-        bottomEnd = CornerSize(0.dp),
-        bottomStart = CornerSize(0.dp)
-    )
-    val keyColor = if (isDark) darkKeyColor else lightKeyColor
-    val previewKeyColor = if (colorOsStrokeActive) WeTypeColorOsMaterial.keyFill(isDark, keyColor) else keyColor
-    val previewFuncKeyColor = if (functionKeyTintEnabled) {
-        WeTypeSettings.deriveFunctionKeyColor(previewKeyColor, isDark)
-    } else {
-        previewKeyColor
-    }
-    val previewKeyWidth = 32.dp
-    val previewKeyHeight = previewKeyWidth * (130f / 92f)
-    // Scale the host's key geometry and corner radius together from its 92-unit key width.
-    val previewKeyRadius = previewKeyWidth * (WeTypeSettings.keyCornerRadiusToHostUnits(keyCornerRadius) / 92f)
-    fun buildPreviewKeyModifier(fillColor: Int): Modifier = if (colorOsStrokeActive) {
-        Modifier.drawWithCache {
-            val contour = WeTypeColorOsMaterial.KeyContour()
-            val radius = previewKeyRadius.toPx()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fillColor }
-            val path = createWeTypeContinuousRoundedPath(size.width, size.height, radius)
-            onDrawBehind {
-                drawIntoCanvas { canvas ->
-                    val target = canvas.nativeCanvas
-                    target.drawPath(path, paint)
-                    if (paint.alpha != 0) {
-                        contour.draw(target, path, 0f, 0f, size.width, size.height, isDark)
-                    }
-                }
-            }
-        }
-    } else {
-        Modifier.drawWithCache {
-            val radius = previewKeyRadius.toPx()
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = fillColor }
-            val path = createWeTypeContinuousRoundedPath(size.width, size.height, radius)
-            val keyAlpha = Color.alpha(fillColor) / 255f
-            val lum = (0.299f * Color.red(fillColor) + 0.587f * Color.green(fillColor) + 0.114f * Color.blue(fillColor)) / 255f
-            val shadowAlpha = ((if (lum < 0.5f) 0.44f else 0.22f) * keyAlpha * 255f).roundToInt().coerceIn(0, 255)
-            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = Color.argb(shadowAlpha, 0, 0, 0)
-            }
-            val offsetY = (size.height * 0.026f).coerceIn(1.5f, 3.6f)
-            onDrawBehind {
-                drawIntoCanvas { canvas ->
-                    val target = canvas.nativeCanvas
-                    if (iosKeyShadowEnabled && shadowAlpha > 0) {
-                        val saveCount = target.save()
-                        target.clipOutPath(path)
-                        target.translate(0f, offsetY)
-                        target.drawPath(path, shadowPaint)
-                        target.restoreToCount(saveCount)
-                    }
-                    target.drawPath(path, paint)
-                }
-            }
-        }
-    }
-    val previewKeyBackground = buildPreviewKeyModifier(previewKeyColor)
-    val previewFuncKeyBackground = buildPreviewKeyModifier(previewFuncKeyColor)
-    val funcKeyTextColor = previewTextColor(previewFuncKeyColor)
-    val keyShape = remember(previewKeyRadius) { createWeTypeContinuousRoundedShape(CornerSize(previewKeyRadius)) }
-    val baseTextColor = if (backgroundImage != null && backgroundImageOpacity >= 128) {
-        if (isDark || backgroundImageDim >= 35) ComposeColor.White else previewTextColor(displayColor)
-    } else {
-        previewTextColor(displayColor)
-    }
-    val keyTextColor = previewTextColor(previewKeyColor)
-    val enterTextColor = previewTextColor(themeColor)
-    val candCornerDp = (candidateBackgroundCorner.coerceIn(0, WeTypeSettings.MAX_CANDIDATE_BACKGROUND_CORNER) / 3f).dp
-    val candBgColor = (if (isDark) ComposeColor.White else ComposeColor.Black).copy(
-        alpha = (candidateBackgroundAlpha.coerceIn(0, 255) / 255f) * 0.22f
-    )
-    val toolbarSlotColor = (if (isDark) ComposeColor.White else ComposeColor.Black).copy(
-        alpha = (toolbarIconBgOpacity.coerceIn(0, 255) / 255f) * 0.25f
-    )
-    val candMarginStart = (candidateLeftMarginDp.coerceIn(0, 64) * 0.4f).dp
-    val pinyinMarginStart = (pinyinLeftMarginDp.coerceIn(0, 64) * 0.4f).dp
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = previewMinHeight)
-                    .weTypePreviewBloom(
-                        color = color,
-                        cornerRadius = previewCorner,
-                        edgeHighlightEnabled = edgeHighlightEnabled && !systemBackgroundActive,
-                        edgeHighlightIntensity = edgeHighlightIntensity,
-                        edgeHighlightStyle = edgeHighlightStyle,
-                        isDark = isDark
-                    )
-                    .clip(previewShape)
-            ) {
-                if (hyperMaterialEnabled) {
-                    HyperMaterialPreview(
-                        overrides = glassOverrides,
-                        tintColor = color,
-                        isDark = isDark,
-                        cornerRadius = cornerRadius,
-                        modifier = Modifier.matchParentSize()
-                    )
-                } else {
-                    when (previewBackdropMode) {
-                        1 -> Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(ComposeColor.White)
-                        )
-                        2 -> Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(ComposeColor(0xFF0E0E10))
-                        )
-                        else -> Image(
-                            painter = painterResource(R.drawable.natural_texture_004),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .matchParentSize()
-                                .blur(previewBlur)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(ComposeColor(displayColor))
-                    )
-                }
-                if (backgroundImage != null) {
-                    Image(
-                        bitmap = backgroundImage,
-                        contentDescription = null,
-                        contentScale = if (backgroundImageScaleMode == 1) {
-                            ContentScale.FillBounds
-                        } else {
-                            ContentScale.Crop
-                        },
-                        modifier = Modifier
-                            .matchParentSize()
-                            .alpha((backgroundImageOpacity / 255f).coerceIn(0f, 1f))
-                    )
-                    if (backgroundImageDim > 0) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    ComposeColor.Black.copy(
-                                        alpha = backgroundImageDim / 100f
-                                    )
-                                )
-                        )
-                    }
-                    if (isDark && backgroundImageDarkDim > 0) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    ComposeColor.Black.copy(
-                                        alpha = backgroundImageDarkDim / 100f
-                                    )
-                                )
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    // 拼音提示行 + 模式标记
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "ni hao",
-                            color = baseTextColor.copy(alpha = 0.72f),
-                            style = MiuixTheme.textStyles.body2,
-                            fontFamily = secondaryFontFamily,
-                            modifier = Modifier.padding(start = pinyinMarginStart)
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            text = if (isDark) stringResource(R.string.settings_preview_mode_dark) else stringResource(R.string.settings_preview_mode_light),
-                            color = baseTextColor.copy(alpha = 0.65f),
-                            style = MiuixTheme.textStyles.body2
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    // 工具栏图标 + 候选词条预览行
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(toolbarSlotColor),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(ComposeColor(iconColor))
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp + candMarginStart))
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(candCornerDp))
-                                .background(candBgColor)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "你好",
-                                color = ComposeColor(candidateColor),
-                                style = MiuixTheme.textStyles.body1,
-                                fontFamily = keyboardFontFamily,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "输入法",
-                                color = baseTextColor.copy(alpha = 0.85f),
-                                style = MiuixTheme.textStyles.body1,
-                                fontFamily = secondaryFontFamily,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "预览",
-                                color = baseTextColor.copy(alpha = 0.65f),
-                                style = MiuixTheme.textStyles.body1,
-                                fontFamily = secondaryFontFamily,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    // 按键行预览（功能键 123 + 色值/材质 + A B C + 品牌色回车键）
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 38.dp, height = previewKeyHeight)
-                                .then(previewFuncKeyBackground),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "123",
-                                color = funcKeyTextColor,
-                                style = MiuixTheme.textStyles.body2,
-                                fontFamily = secondaryFontFamily
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(previewKeyHeight)
-                                .then(previewKeyBackground)
-                                .padding(horizontal = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (systemBackgroundActive) stringResource(R.string.settings_hyper_material_preview) else formatArgb(color),
-                                color = keyTextColor,
-                                style = MiuixTheme.textStyles.body2,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontFamily = keyboardFontFamily
-                            )
-                        }
-
-                        for (ch in listOf("A", "B", "C")) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = previewKeyWidth, height = previewKeyHeight)
-                                    .then(previewKeyBackground),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = ch,
-                                    color = keyTextColor,
-                                    style = MiuixTheme.textStyles.headline1,
-                                    fontFamily = keyboardFontFamily
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(width = 40.dp, height = previewKeyHeight)
-                                .clip(keyShape)
-                                .background(ComposeColor(themeColor)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "↵",
-                                color = enterTextColor,
-                                style = MiuixTheme.textStyles.headline1,
-                                fontFamily = keyboardFontFamily
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val fontSummary = if (followSystemFont) "系统字体" else "SF Pro $fontWeight"
-                    Text(
-                        text = if (systemBackgroundActive) {
-                            "${stringResource(R.string.settings_corner_label)} $cornerRadius · $fontSummary"
-                        } else {
-                            "${stringResource(R.string.settings_blur_label)} $blurRadius · ${stringResource(R.string.settings_corner_label)} $cornerRadius · $fontSummary"
-                        },
-                        color = baseTextColor.copy(alpha = 0.7f),
-                        style = MiuixTheme.textStyles.body2
-                    )
-                }
-            }
-        }
-    }
-}
-
 
 @Composable
 private fun GlassOverrideEditor(
@@ -2899,6 +2445,7 @@ private fun Modifier.weTypePreviewBloom(
     edgeHighlightEnabled: Boolean,
     edgeHighlightIntensity: Int,
     edgeHighlightStyle: Int,
+    edgeHighlightBorderLevel: Int,
     isDark: Boolean
 ): Modifier {
     val context = LocalContext.current
@@ -2918,11 +2465,12 @@ private fun Modifier.weTypePreviewBloom(
             previewCornerRadii,
             color,
             edgeHighlightIntensity / 100f,
-            highlightStyle = edgeHighlightStyle
+            highlightStyle = edgeHighlightStyle,
+            borderLevel = edgeHighlightBorderLevel
         )
     }
     val bloomModifier = remember(
-        bloomDrawable, color, edgeHighlightEnabled, edgeHighlightIntensity, edgeHighlightStyle
+        bloomDrawable, color, edgeHighlightEnabled, edgeHighlightIntensity, edgeHighlightStyle, edgeHighlightBorderLevel
     ) {
         Modifier.drawWithCache {
             val widthPx = size.width.roundToInt()
@@ -2933,7 +2481,7 @@ private fun Modifier.weTypePreviewBloom(
             // result, keeping the preview pixel-accurate.
             val overlayBitmap = if (edgeHighlightEnabled && widthPx > 0 && heightPx > 0) {
                 runCatching {
-                    bloomDrawable.updateStyle(color, edgeHighlightIntensity / 100f, edgeHighlightStyle)
+                    bloomDrawable.updateStyle(color, edgeHighlightIntensity / 100f, edgeHighlightStyle, edgeHighlightBorderLevel)
                     bloomDrawable.setBounds(0, 0, widthPx, heightPx)
                     val clipPath = createWeTypeContinuousRoundedPath(
                         width = widthPx.toFloat(),

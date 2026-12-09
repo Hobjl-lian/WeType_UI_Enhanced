@@ -553,7 +553,11 @@ internal object WeTypeResourceHooks {
         if (!isFunctionKey || !WeTypeSettings.isFunctionKeyTintEnabledXposed(theme.resources)) {
             return base
         }
-        return WeTypeSettings.deriveFunctionKeyColor(base, isDarkMode)
+        return WeTypeSettings.deriveFunctionKeyColor(
+            baseColor = base,
+            isDark = isDarkMode,
+            intensityPercent = WeTypeSettings.getFunctionKeyTintIntensityXposed(theme.resources)
+        )
     }
 
     private fun applyColorToTypedValue(outValue: TypedValue, color: Int) {

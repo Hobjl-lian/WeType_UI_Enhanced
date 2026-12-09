@@ -128,6 +128,7 @@ internal object WeTypeKeyboardCorners {
             state.corners.borderPaint = paints.border
             state.corners.colorOsDarkMode = WeTypeWindowHooks.colorOsKeyMaterialDarkMode
             state.corners.iosKeyShadowEnabled = WeTypeSettings.isIosKeyShadowEnabledXposed()
+            state.corners.iosKeyShadowIntensity = WeTypeSettings.getIosKeyShadowIntensityXposed() / 100f
             state.arguments[0] = state.corners
             state.arguments[1] = button
             try {
@@ -141,6 +142,7 @@ internal object WeTypeKeyboardCorners {
                 state.corners.borderPaint = null
                 state.corners.colorOsDarkMode = null
                 state.corners.iosKeyShadowEnabled = false
+                state.corners.iosKeyShadowIntensity = 1f
                 state.corners.clearPendingContour()
                 state.busy = false
             }
@@ -183,6 +185,7 @@ internal object WeTypeKeyboardCorners {
                 state.corners.backgroundPaint = null
                 state.corners.colorOsDarkMode = null
                 state.corners.iosKeyShadowEnabled = false
+                state.corners.iosKeyShadowIntensity = 1f
                 state.corners.clearPendingContour()
                 state.busy = false
             }

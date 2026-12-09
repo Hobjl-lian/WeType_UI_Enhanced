@@ -72,6 +72,7 @@ internal object WeTypeWindowHooks {
         val edgeHighlightEnabled: Boolean,
         val edgeHighlightIntensity: Int,
         val edgeHighlightStyle: Int,
+        val edgeHighlightBorderLevel: Int,
         val cornerRadii: WeTypeCornerRadii,
         val nightMode: Int,
         val density: Float,
@@ -792,6 +793,7 @@ internal object WeTypeWindowHooks {
             edgeHighlightEnabled = settings.edgeHighlightEnabled,
             edgeHighlightIntensity = settings.edgeHighlightIntensity,
             edgeHighlightStyle = settings.edgeHighlightStyle,
+            edgeHighlightBorderLevel = settings.edgeHighlightBorderLevel,
             cornerRadii = cornerRadii,
             nightMode = if (isDark) {
                 Configuration.UI_MODE_NIGHT_YES
@@ -1042,6 +1044,7 @@ internal object WeTypeWindowHooks {
         val edgeHighlightEnabled = style.edgeHighlightEnabled
         val edgeHighlightIntensity = style.edgeHighlightIntensity
         val edgeHighlightStyle = style.edgeHighlightStyle
+        val edgeHighlightBorderLevel = style.edgeHighlightBorderLevel
         val cornerRadii = style.cornerRadii
         val tintDrawable = createTintDrawable(color, cornerRadii)
         val blurDrawable = createInternalBackgroundBlurDrawable(targetView, blurRadius, cornerRadii)
@@ -1106,7 +1109,8 @@ internal object WeTypeWindowHooks {
                         surfaceColor = color,
                         intensityScale = edgeHighlightIntensity / 100f,
                         darkMode = style.nightMode == Configuration.UI_MODE_NIGHT_YES,
-                        highlightStyle = edgeHighlightStyle
+                        highlightStyle = edgeHighlightStyle,
+                        borderLevel = edgeHighlightBorderLevel
                     )
                 )
             }
