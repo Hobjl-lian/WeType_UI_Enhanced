@@ -1,14 +1,15 @@
 <div align="center">
 <img src="./assets/icon.png" width="120px"/>
 
-# WeType UI Enhanced
+# WeType UI Enhanced (Community Enhanced Fork)
 
-一个以 **微信输入法（WeType）界面美化与个性化** 为主要功能的 Xposed 模块，同时为作用域其它输入法解锁 MIUI 全面屏优化限制。
-
+基于 [NEORUAA/WeType_UI_Enhanced](https://github.com/NEORUAA/WeType_UI_Enhanced)（`1.29.0`）二次开发的社区增强分支。<br/>
+在完整保留原版微信输入法界面美化、SF Pro 排版与 MIUI 全面屏解锁的基础上，进一步打磨了 **iOS 键盘细节质感、完整迷你键盘实时预览、自定义背景图、字体定制与剪贴板增强**。
 
 <p align="center">
 
-![Android 12 or later](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&amp;logoColor=white)
+![Upstream](https://img.shields.io/badge/Upstream-1.29.0-2B9BF0)
+![Android 12 or later](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
 ![LSPosed 102](https://img.shields.io/badge/LSPosed-Modern_API_102-5C6BC0)
 ![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blue)
 ![License](https://img.shields.io/badge/License-AGPLv3-orange)
@@ -18,110 +19,90 @@
 
 ---
 
-## 功能
+## 本分支相对上游新增与优化
 
-### 微信输入法美化
+### 1. iOS 键盘细节质感增强
+- **边缘高光三档风格（浅/深色独立）**：
+  - **清透玻璃（默认）**：移除原版向内扩散的宽黑内阴影，改用紧贴边缘的极细发丝轮廓线 + 纯净白色内高光，解决浅色纯白底 App（如微信）中键盘边缘发灰显脏的问题；
+  - 支持 **清透玻璃描边三档**（极淡 / 标准 / 清晰），也可自由切换 **纯高光** 或 **原版阴影**。
+- **iOS 按键底部 1dp 实体微投影（浅/深色独立）**：
+  - 采用 `clipOutPath` 抠出键帽主体，仅在按键底边紧贴弧度绘制无模糊实体落影，半透明键帽内部完全不染灰；
+  - 支持独立开关及 `0% ~ 200%` 强度调节。
+- **功能键双层材质区分（浅/深色独立）**：
+  - 参照 iOS 键盘视觉层次，自动将删除、Shift、123、符号等功能键相对字母键压深并微调冷灰通透度；
+  - 支持独立开关及 `0% ~ 200%` 对比强度调节。
+- **字体定制与主次字重层次**：
+  - 支持开关 **跟随系统字体**；
+  - 关闭跟随系统字体时，支持利用内置 SF Pro 可变字体的 `wght` 轴调节 **内置字体粗细（300 ~ 700）**；
+  - 自动对功能键文字/SF 图标及双层标点次要角标降低一档字重，拉开主次层次。
+- **自定义键盘背景图片**：
+  - 支持相册选图、可视化裁剪、不透明度、模糊度、浅/深色模式遮罩压暗与填充模式调节。
 
-- 自定义浅色 / 深色模式下的窗口背景颜色与透明度
-- 自定义浅色 / 深色按键颜色、透明度与平滑圆角，移除按键描边和阴影
-- 自定义背景模糊强度、平滑圆角及边缘高光效果
-- 自定义输入法全局品牌强调色
-- 单独设置浅色 / 深色候选词强调色，独立于全局品牌色
-- 调节工具栏图标背景透明度
-- 调节候选词背景透明度与圆角
-- 调节首个候选词及候选栏拼音边距
-- 键盘文字统一使用 SF Pro Text 字距，缺失字形使用微信输入法自带的 WE-Regular，模块仅内置 SF Pro；功能图标使用 SF Symbols，空格键保持空白，Shift 区分大小写和锁定状态，动作键随搜索、发送、完成、前往等含义切换图标
-- 支持阻止微信输入法热更新
+### 2. 设置页与实时预览重构
+- **完整迷你 26 键实时预览**：
+  - 顶部预览区重做为紧凑完整的迷你键盘（拼音行 + 工具栏图标 + 候选词条 + 26 键 + 功能键 + 品牌色发送键），支持 **壁纸底 / 纯白底 / 纯黑底** 一键切换，所有视觉调节项零延迟实时联动。
+- **原生 Miuix 视觉统一**：
+  - 多项选择统一使用原生 Miuix `ArrowPreference` + `OverlayDialog` 弹窗，子级参数按需展开；补全中英双语文案。
+- **保存后一键重启输入法**：
+  - 模块设置保存成功后弹窗提示，确认即可重启微信输入法进程使改动立即生效，无需手动前往系统设置强行停止。
 
-设置页顶栏的「浅色 / 深色」用于选择当前编辑的外观方案，颜色、材质、圆角、候选词和图标可分别保存。键盘自动使用微信输入法当前主题对应的方案，支持跟随系统和宿主手动选择主题，不限手机品牌。升级后旧外观设置会沿用到两套方案，原来的浅色 / 深色背景色分别保留。
+### 3. 剪贴板增强
+在设置页「剪贴板」分组中可单独开关（默认开启）：
+- **显示跨设备剪贴板**：将跨设备接收内容并入剪贴板历史；
+- **解除存留时间限制**：延长未固定内容的存留时间；
+- **解除复制字数限制**：放开原字数上限并跳过超限提示。
 
-点击颜色项左侧的色块或整行，可在调色盘弹窗中选择颜色、透明度或输入 Hex 色值。每项颜色还可单独开启「跟随浅色 / 深色」，与另一方案的对应颜色保持同步，包含透明度；改为反向跟随时会自动解除原有方向。切换编辑模式会保留尚未保存的修改，点击保存时一起保存两套方案。「重置当前模式外观」只重置当前方案，仍需点击保存生效；热更新与桌面图标等通用设置由两种模式共用。
+> 通过宿主字符串常量与结构特征动态定位目标方法/字段，宿主版本不匹配时安全跳过并记录日志，不影响输入法正常运行。
 
-### 高级材质与液态玻璃
+---
 
-在支持相应系统视效接口的 HyperOS 设备上，可在设置的「外观」分组中启用：
+## 保留的上游原有特性
 
-- **高级材质**：采用超级小爱输入法的系统磨砂背景效果，保留模块的自定义平滑圆角。
-- **系统液态玻璃**：在高级材质下启用原生玻璃渲染，支持调节折射、厚度、模糊及高光等参数；使用「颜色」分组保存的浅色 / 深色背景色与透明度作为 tint。
+- 自定义浅色 / 深色模式窗口背景色、按键颜色、透明度、模糊强度、平滑圆角与边缘高光
+- 独立设置品牌强调色、候选词强调色、键盘图标颜色、工具栏图标背景透明度、候选词背景透明度/圆角与边距
+- 内置 SF Pro 字体与 SF Symbols 语义图标渲染，缺失字形自动回退宿主字体
+- HyperOS 高级材质 / 系统液态玻璃与 ColorOS 质感视效适配
+- 阻止微信输入法热更新
+- MIUI / HyperOS 全面屏键盘优化解锁（仅在对应小米系统启用）
 
-两项功能默认关闭，需要系统视效处于开启状态；不支持的设备上，对应开关不可用。
+---
 
-在支持质感视效的 ColorOS 设备上，开启系统的「视觉模糊」或「流光轮廓」，再在模块的「外观」中打开「使用 ColorOS 键盘质感视效」并保存。开启视觉模糊后，全局搜索使用深色模糊材质。流光轮廓沿按键和工具栏按钮原有形状绘制。
+## 使用要求与安装
 
-### 剪贴板增强
+- **系统**：Android 12（API 31）及以上
+- **框架**：LSPosed 或兼容 Xposed Modern API ≥ 102 的框架
+- **宿主**：微信输入法（WeType）
 
-在设置的「剪贴板」分组中启用：
+### 安装步骤
+1. 前往本仓库 [Releases](https://github.com/Hobjl-lian/WeType_UI_Enhanced/releases) 下载最新模块安装包（`WeType_UI_Enhanced-*-release.apk`）；
+2. 安装后在 LSPosed 中启用模块并勾选 **微信输入法** 作用域，重启微信输入法；
+3. 通过桌面图标或微信输入法「关于」页点击顶部 Logo 进入设置页调整外观。
 
-- **显示跨设备剪贴板**：显示新收到的跨设备剪切板内容；
-- **解除存留时间限制**：延长未固定内容的保存时间（默认 90 天存留改为等效无限）；
-- **解除复制字数限制**：允许保存超过原字数限制的文本，且不再弹出超限提示。
+> 本仓库 Releases **仅分发开源模块 APK**，不提供任何经修改的闭源输入法客户端安装包。
 
-实现按宿主字符串常量与结构特征动态定位目标方法 / 字段，宿主版本不匹配时仅跳过对应功能并记录日志。
+---
 
-### MIUI / HyperOS 附加功能
+## 本地构建与测试
 
-在支持小米全面屏键盘优化的 MIUI / HyperOS 系统上，提供三方输入法解锁全面屏键盘优化限制，解锁小米短语的包名校验，修复三方输入法无法获取系统剪贴板列表的问题。
+需要 **JDK 21** 与 Android SDK：
 
-该部分并非模块主要功能，在非小米系统上不会启用，也不影响 WeType 美化功能。
+```bash
+# 运行全部单元测试
+./gradlew :app:testDebugUnitTest
 
-## 效果预览
+# 构建 Release 模块 APK
+./gradlew :app:assembleRelease
+```
 
-默认效果为 iOS 27 Apple 官方设计稿内的配色、圆角等数值
-<details open>
-<summary>#FB7299 主题色截图</summary>
-<table>
-  <tr>
-    <td><img src="./assets/prew/dark_1.jpg" width="200" alt="深色模式"></td>
-    <td><img src="./assets/prew/dark_2.jpg" width="200" alt="深色模式"></td>
-    <td><img src="./assets/prew/light_1.jpg" width="200" alt="浅色模式"></td>
-    <td><img src="./assets/prew/light_2.jpg" width="200" alt="浅色模式"></td>
-  </tr>
-</table>
-</details>
+构建产物位于 `app/build/outputs/apk/release/`。
 
-## 使用要求
+---
 
-- Android 12+
-- LSPosed / 兼容的 Xposed 框架
-- Xposed API Version ≥ 102
-- 微信输入法
+## 开源致谢与许可
 
-安装模块后，在 LSPosed 中启用模块并勾选 **微信输入法** 作用域，然后重启微信输入法。
+- 衷心感谢上游项目 **[NEORUAA/WeType_UI_Enhanced](https://github.com/NEORUAA/WeType_UI_Enhanced)** 提供的卓越基础架构与持续更新
+- 感谢 [MIUI_IME_Unlock (MIT)](https://github.com/RC1844/MIUI_IME_Unlock) 提供的 MIUI 全面屏优化解锁功能
+- 感谢 [miuix](https://github.com/compose-miuix-ui/miuix) 与 [Capsule](https://github.com/Kyant0/Capsule) 提供的 Compose UI 与连续圆角库
+- 感谢 [DexKit](https://github.com/LuckyPray/DexKit) 提供的运行时特征检索能力
 
-模块生效后，可通过桌面入口进入设置；也可以点击微信输入法「关于」页面中的 Logo 打开寄生设置页。
-
-部分设置修改后需要重启微信输入法进程才能完全生效。
-
-## 测试环境
-
-设备：Xiaomi 17 Pro
-
-HyperOS 4.0.0.27 Beta
-
-Android 17
-
-LSPosed v2.1.1-it (7846)
-
-微信输入法：3.5.3.56201
-
-## 兼容性
-
-模块主要针对微信输入法进行适配。微信输入法内部实现、资源名称或云端热修复发生变化时，部分功能可能暂时失效。
-
-MIUI / HyperOS 相关附加功能仅针对小米系统，不适用于其他厂商的系统级输入法优化实现。
-
-## 下载
-
-请前往本仓库或下方模块仓库的 Releases 下载最新版本。
-
-Xposed 模块仓库：https://github.com/Xposed-Modules-Repo/com.xposed.wetypehook
-
-## 开源致谢
-
-感谢项目 [MIUI_IME_Unlock(MIT)](https://github.com/RC1844/MIUI_IME_Unlock) 提供的解锁 MIUI 全面屏优化限制功能
-
-感谢 [miuix](https://github.com/compose-miuix-ui/miuix) 提供的 Compose UI 库
-
-## 开源许可
-
-本项目自 2026.8.16 起换用 AGPL-3.0 许可协议，要求修改和分发的同时也公开源码，且使用相同的许可协议。
+本项目严格遵循上游 **[AGPL-3.0](LICENSE)** 开源许可协议；任何修改与再分发均须公开对应源码并沿用相同协议。
